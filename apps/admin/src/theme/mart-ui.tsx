@@ -12,12 +12,12 @@ import {
   type ViewProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { MART, MOTION, onFill, RADIUS, SPACE, TILE, tint, TYPE, zoneFor } from './mart';
+import { MART, onFill, RADIUS, SPACE, TILE, tint, TYPE, zoneFor } from './mart';
+import { useReducedMotion } from '../lib/reduced-motion';
 
 /**
- * A tappable that dips a touch when pressed — scale 0.97, a fast spring down and an eased spring back — so every
- * button, tile and row feels like it heard the finger. One micro-interaction, applied everywhere; a drop-in for
- * Pressable.
+ * A tappable that dips a touch when pressed and springs back with a trace of overrun, so every button, tile and row
+ * feels like it heard the finger. One micro-interaction, applied everywhere; a drop-in for Pressable.
  */
 export function PressableScale({
   children,
@@ -25,22 +25,24 @@ export function PressableScale({
   onPressIn,
   onPressOut,
   disabled,
-  scaleTo = 0.97,
+  scaleTo = 0.96,
   ...rest
 }: PressableProps & { scaleTo?: number }) {
   const scale = useRef(new Animated.Value(1)).current;
-  const to = (value: number, duration: number) =>
-    Animated.timing(scale, { toValue: value, duration, easing: MOTION.easeOut, useNativeDriver: true }).start();
+  const down = () =>
+    Animated.spring(scale, { toValue: scaleTo, stiffness: 520, damping: 32, mass: 0.6, useNativeDriver: true }).start();
+  const up = () =>
+    Animated.spring(scale, { toValue: 1, stiffness: 330, damping: 18, mass: 0.7, useNativeDriver: true }).start();
   return (
     <Pressable
       {...rest}
       disabled={disabled}
       onPressIn={(e) => {
-        if (!disabled) to(scaleTo, MOTION.feedback);
+        if (!disabled) down();
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        to(1, MOTION.state);
+        up();
         onPressOut?.(e);
       }}
     >
@@ -61,34 +63,49 @@ export function PressableScale({
 type TypeScale = keyof typeof TYPE;
 
 /**
- * A section fades and rises into place with a short stagger. Built-in Animated API — no native module,
- * so it runs without a rebuild. Ease-out at ~340ms: starts fast, feels responsive, settles once.
+ * A section arrives with a short lift and fade, delayed by the small amount the screen passes. The stagger is what makes
+ * a long page feel composed rather than dumped all at once; `rise` lets a caller ask for more or less travel, and a
+ * phone set to reduce motion gets the final frame immediately.
  */
 export function Appear({
   delay = 0,
-  rise = SPACE.lg,
+  rise = 10,
   style,
   children,
   ...rest
 }: ViewProps & { delay?: number; rise?: number }) {
+  const reduced = useReducedMotion();
   const t = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
+    if (reduced) {
+      t.setValue(1);
+      return;
+    }
+    t.setValue(0);
     const anim = Animated.timing(t, {
       toValue: 1,
-      duration: 340,
-      delay,
-      easing: Easing.bezier(0.23, 1, 0.32, 1),
+      duration: 320,
+      delay: Math.max(0, delay),
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     anim.start();
     return () => anim.stop();
-  }, [t, delay]);
+  }, [delay, reduced, t]);
+
   return (
     <Animated.View
       {...rest}
       style={[
         style,
-        { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] },
+        {
+          opacity: t,
+          transform: [
+            { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) },
+            { scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }) },
+          ],
+        },
       ]}
     >
       {children}

@@ -8,6 +8,7 @@ import { buildGroceryInvoiceReceipt } from '../printing/grocery-invoice-receipt'
 import type { DiscoveredPrinter } from '../printing/transport';
 import type { GroceryStackParamList } from '../navigation/AppNavigator';
 import { usePrinter } from '../store/printer-store';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<GroceryStackParamList, 'PrinterSettings'>;
 
@@ -202,7 +203,7 @@ export function PrinterSettingsScreen({}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper, padding: SPACE.lg, gap: SPACE.md },
   pairedCard: {
     backgroundColor: MART.paperElevated,
@@ -268,4 +269,4 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     backgroundColor: MART.dangerSurface,
   },
-});
+}));

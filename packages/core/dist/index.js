@@ -69,6 +69,7 @@ __export(index_exports, {
   PURCHASING_PATH_A_WRITE: () => PURCHASING_PATH_A_WRITE,
   QTY_SCALE: () => QTY_SCALE,
   READ_TIMEOUT_MS: () => READ_TIMEOUT_MS,
+  RESTORE_TIMEOUT_MS: () => RESTORE_TIMEOUT_MS,
   SERVICE_ID_PREFIX: () => SERVICE_ID_PREFIX,
   SHOP_CODE_ALPHABET: () => SHOP_CODE_ALPHABET,
   SHOP_CODE_MAX_LENGTH: () => SHOP_CODE_MAX_LENGTH,
@@ -149,6 +150,7 @@ __export(index_exports, {
   fetchShiftsDisabled: () => fetchShiftsDisabled,
   findCustomerByPhone: () => findCustomerByPhone,
   findNewSpoil: () => findNewSpoil,
+  findStoresByEmail: () => findStoresByEmail,
   firstName: () => firstName,
   fitsApp: () => fitsApp,
   forgetKnownStaff: () => forgetKnownStaff,
@@ -289,6 +291,8 @@ __export(index_exports, {
   resolveTenant: () => resolveTenant,
   resolveTenantByEmail: () => resolveTenantByEmail,
   resolveTenantFromDeepLink: () => resolveTenantFromDeepLink,
+  restoreOutcomeFor: () => restoreOutcomeFor,
+  restoreStaffSession: () => restoreStaffSession,
   revalidateActive: () => revalidateActive,
   searchStores: () => searchStores,
   searchTerms: () => searchTerms,
@@ -1932,6 +1936,29 @@ async function searchStores(input, baseURL, options = {}) {
   }
   return fetched.status === 400 ? { kind: "results", query, hits: [] } : { kind: "unavailable" };
 }
+var STAFF_DOORS = /* @__PURE__ */ new Set(["STAFF", "STAFF_UNVERIFIED"]);
+async function findStoresByEmail(input, baseURL, options = {}) {
+  const base = baseURL.replace(/\/+$/, "");
+  const email2 = encodeURIComponent(input.trim().toLowerCase());
+  const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const listed = await getJson(`${base}/api/v1/public/host/sign-in-destinations?email=${email2}`, limit);
+  const listFailure = transientFailure(listed);
+  if (listFailure?.kind === "rate_limited") return { kind: "rate_limited", retryAfterSec: listFailure.retryAfterSec };
+  if (!listFailure && listed.kind === "response" && listed.status === 200 && Array.isArray(listed.body)) {
+    const hits = parseHits(listed.body.filter((row) => STAFF_DOORS.has(String(row?.door))));
+    if (hits.length > 0) return { kind: "shops", hits };
+  }
+  const one = await getJson(`${base}/api/v1/public/host/resolve-by-email?email=${email2}`, limit);
+  const failure = transientFailure(one);
+  if (failure) {
+    return failure.kind === "rate_limited" ? { kind: "rate_limited", retryAfterSec: failure.retryAfterSec } : { kind: "offline" };
+  }
+  if (one.kind !== "response") return { kind: "offline" };
+  if (one.status !== 200) return { kind: "not_found" };
+  const body = one.body ?? {};
+  const hit = parseHit({ slug: typeof body.slug === "string" ? body.slug.trim().toLowerCase() : null, name: body.tenantName ?? body.slug });
+  return hit ? { kind: "shops", hits: [hit] } : { kind: "offline" };
+}
 
 // src/hooks/use-tenant-deep-link.ts
 var import_react = require("react");
@@ -2628,6 +2655,30 @@ async function resolveTenantByEmail(baseURL, email2) {
     throw new Error(`Tenant not found for email: ${response.status}`);
   }
   return response.json();
+}
+
+// src/restore-decision.ts
+function restoreOutcomeFor(outcome, hadToken) {
+  if (outcome.kind === "ok") return "restored";
+  if (outcome.kind === "network") return "offline";
+  if (outcome.kind === "superseded") return "none";
+  return hadToken ? "expired" : "none";
+}
+
+// src/session-restore.ts
+var RESTORE_TIMEOUT_MS = 8e3;
+async function restoreStaffSession(baseURL, tenant) {
+  const token = await getRefreshToken(tenant.businessId);
+  if (!token) {
+    return "none";
+  }
+  const answer = await Promise.race([
+    refreshAccessToken(baseURL, tenant),
+    new Promise((resolve) => {
+      setTimeout(() => resolve({ kind: "network" }), RESTORE_TIMEOUT_MS);
+    })
+  ]);
+  return restoreOutcomeFor(answer, true);
 }
 
 // src/create-api-client.ts
@@ -4569,6 +4620,7 @@ function readFailureWords(error) {
   PURCHASING_PATH_A_WRITE,
   QTY_SCALE,
   READ_TIMEOUT_MS,
+  RESTORE_TIMEOUT_MS,
   SERVICE_ID_PREFIX,
   SHOP_CODE_ALPHABET,
   SHOP_CODE_MAX_LENGTH,
@@ -4649,6 +4701,7 @@ function readFailureWords(error) {
   fetchShiftsDisabled,
   findCustomerByPhone,
   findNewSpoil,
+  findStoresByEmail,
   firstName,
   fitsApp,
   forgetKnownStaff,
@@ -4789,6 +4842,8 @@ function readFailureWords(error) {
   resolveTenant,
   resolveTenantByEmail,
   resolveTenantFromDeepLink,
+  restoreOutcomeFor,
+  restoreStaffSession,
   revalidateActive,
   searchStores,
   searchTerms,

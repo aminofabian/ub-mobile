@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { sellableFirst } from '../lib/sellable-first';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatQty, itemLabel, type ApiClient, type CategoryOption, type StockItem } from '@kiosk/core';
-import { Banner, Button, Chip, Text } from '@kiosk/ui';
+import { Banner, Button, Chip, Text, brandSheet } from '@kiosk/ui';
 import { MartText } from '../theme/mart-ui';
 import { tint, zoneFor } from '../theme/mart';
 import { useItemSearch } from '../hooks/useItemSearch';
-import { ShelfTile } from './ShelfTile';
+import { ShelfTile, type ShelfTileItem } from './ShelfTile';
 import { FONT, MART, RADIUS, SPACE, WEIGHT, onFill } from '../theme/mart';
 
 /** Draws the camera and calls `onBarcode` for each code it reads. Passed in by the apps that ship the camera module. */
@@ -16,6 +17,22 @@ export type ItemFilter = 'all' | 'low' | 'out';
 
 /** The same code read again within this long is the camera still pointing at it, not a second item. */
 const SAME_CODE_MS = 2500;
+
+/** The few facts a shelf card shows. The back of a turning card reads the code and the barcode from here too. */
+function shelfItem(item: StockItem, inBasket: Record<string, number> | undefined): ShelfTileItem {
+  const held = inBasket?.[item.id] ?? 0;
+  return {
+    name: itemLabel(item),
+    priceCents: item.sellingCents,
+    onHandUnits: item.onHandUnits,
+    weighed: item.weighed,
+    imageUrl: item.imageUrl,
+    sku: item.sku,
+    barcode: item.barcode,
+    unitType: item.unitType,
+    ...(held > 0 ? { inBasket: held } : {}),
+  };
+}
 
 type Props = {
   api: ApiClient;
@@ -45,6 +62,10 @@ type Props = {
   onCategory?: (id: string | null) => void;
   /** Narrow the shelf to one department (an item type). */
   itemTypeId?: string;
+  /**
+   * Let a card turn over for a closer look (cards only). The turn is its own control; + and − still change the basket.
+   */
+  flipCards?: boolean;
   /** How many of each product are already in the basket, by item id. Cards show the count. */
   inBasket?: Record<string, number>;
   /** Bump this to put the cursor in the search field (the header's "Add item"). */
@@ -70,7 +91,7 @@ type Props = {
  * Finds items by name, code or barcode and hands the one that was tapped or scanned to `onPick`. It reads the shop's
  * items as they are now: a failed read is said to be one, never shown as "no items".
  */
-export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = 'all', idle = false, continuous = false, scanNote = null, scanTone = 'ok', placeholder = 'Name, code or barcode', cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, focusSignal = 0, showFilter = false, showAdd = false, accent, }: Props) {
+export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = 'all', idle = false, continuous = false, scanNote = null, scanTone = 'ok', placeholder = 'Name, code or barcode', cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards = false, focusSignal = 0, showFilter = false, showAdd = false, accent, }: Props) {
   const [filter, setFilter] = useState<ItemFilter>(initialFilter);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -159,7 +180,7 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
         ) : null}
       </View>
       {categories && categories.length > 0 && onCategory ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cats}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.catRail} contentContainerStyle={styles.cats}>
           <Pressable
             onPress={() => onCategory(null)}
             accessibilityRole="button"
@@ -221,10 +242,11 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
         keyboardShouldPersistTaps="handled"
         onEndReachedThreshold={0.4}
         onEndReached={search.loadMore}
+        // The key is given by name: React warns when one arrives inside a spread.
+        key={cards ? `cols-${columns}` : 'rows'}
         {...(cards
           ? {
               numColumns: columns,
-              key: `cols-${columns}`,
               columnWrapperStyle: styles.gridRow,
               contentContainerStyle: styles.grid,
             }
@@ -232,9 +254,10 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
         ListHeaderComponent={
           showFeatured && featured ? (
             <BestSellers
-              items={featured}
+              items={sellableFirst(featured)}
               nameLines={nameLines}
               inBasket={inBasket}
+              flip={flipCards}
               onPick={onPick}
               {...(onRemove ? { onRemove } : {})}
             />
@@ -243,16 +266,10 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
         renderItem={({ item }) =>
           cards ? (
             <ShelfTile
-              item={{
-                name: itemLabel(item),
-                priceCents: item.sellingCents,
-                onHandUnits: item.onHandUnits,
-                weighed: item.weighed,
-                imageUrl: item.imageUrl,
-                ...(inBasket?.[item.id] ? { inBasket: inBasket[item.id] } : {}),
-              }}
+              item={shelfItem(item, inBasket)}
               columns={columns}
               nameLines={nameLines}
+              flip={flipCards}
               onPress={() => onPick(item)}
               onAdd={() => onPick(item)}
               {...(onRemove ? { onRemove: () => onRemove(item) } : {})}
@@ -297,15 +314,21 @@ function BestSellers({
   items,
   nameLines,
   inBasket,
+  flip,
   onPick,
   onRemove,
 }: {
   items: StockItem[];
   nameLines: number;
   inBasket?: Record<string, number>;
+  flip: boolean;
   onPick: (item: StockItem) => void;
   onRemove?: (item: StockItem) => void;
 }) {
+  // Three cards fill the row exactly, edge to edge with the search box above: the screen's width less the two gutters
+  // and the two gaps between cards. A fourth and later ones are reached by scrolling.
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.max(96, Math.floor((width - SPACE.md * 2 - SPACE.sm * 2) / 3));
   return (
     <View style={styles.feature}>
       <MartText variant="heading" style={styles.featureTitle}>
@@ -313,19 +336,13 @@ function BestSellers({
       </MartText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featureRow}>
         {items.map((item) => (
-          <View key={item.id} style={styles.featureCard}>
+          <View key={item.id} style={{ width: cardWidth }}>
             <ShelfTile
               frame="rail"
               columns={2}
-              nameLines={nameLines > 0 ? Math.min(nameLines, 4) : 4}
-              item={{
-                name: itemLabel(item),
-                priceCents: item.sellingCents,
-                onHandUnits: item.onHandUnits,
-                weighed: item.weighed,
-                imageUrl: item.imageUrl,
-                ...(inBasket?.[item.id] ? { inBasket: inBasket[item.id] } : {}),
-              }}
+              flip={flip}
+              nameLines={nameLines > 0 ? Math.min(nameLines, 2) : 2}
+              item={shelfItem(item, inBasket)}
               onPress={() => onPick(item)}
               onAdd={() => onPick(item)}
               {...(onRemove ? { onRemove: () => onRemove(item) } : {})}
@@ -334,6 +351,9 @@ function BestSellers({
           </View>
         ))}
       </ScrollView>
+      <MartText variant="heading" style={styles.featureTitle}>
+        Everything else
+      </MartText>
     </View>
   );
 }
@@ -384,7 +404,7 @@ function PickerRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   pickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -400,15 +420,17 @@ const styles = StyleSheet.create({
   pickerRowPressed: { opacity: 0.9 },
   pickerMark: { width: 44, height: 44, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   pickerPhoto: { width: '100%', height: '100%' },
-  feature: { paddingTop: SPACE.sm, gap: SPACE.xs },
-  featureTitle: { paddingHorizontal: SPACE.xs },
-  featureRow: { gap: SPACE.sm, paddingVertical: SPACE.xs, paddingRight: SPACE.sm },
-  featureCard: { width: 176 },
-  cats: { gap: SPACE.xs, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  feature: { paddingTop: SPACE.xs, gap: SPACE.sm },
+  featureTitle: {},
+  featureRow: { gap: SPACE.sm, paddingVertical: SPACE.xs },
+  // A horizontal scroller in a column grows to share the height with the list below it unless told not to, which made
+  // the rail half the screen and every chip as tall as the rail.
+  catRail: { flexGrow: 0, flexShrink: 0 },
+  cats: { gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingTop: SPACE.md, paddingBottom: SPACE.xs, alignItems: 'center' },
   cat: {
     maxWidth: 180,
-    paddingHorizontal: SPACE.md,
-    minHeight: 32,
+    paddingHorizontal: SPACE.lg,
+    minHeight: 38,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -418,7 +440,7 @@ const styles = StyleSheet.create({
   pickerBody: { flex: 1, gap: 1 },
   pickerFigure: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: MART.paperSunken },
   fill: { flex: 1 },
-  grid: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, gap: SPACE.sm, paddingBottom: SPACE.xxl },
+  grid: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.sm, paddingBottom: SPACE.xxl },
   gridRow: { gap: SPACE.sm },
   filterDot: { width: 26, height: 26, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paperSunken },
   fab: {
@@ -468,4 +490,4 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', padding: SPACE.xl, color: MART.inkQuiet },
   spinner: { padding: SPACE.md },
   scanNote: { position: 'absolute', left: SPACE.md, right: SPACE.md, top: 56 },
-});
+}));

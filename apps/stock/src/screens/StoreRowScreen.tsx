@@ -26,6 +26,7 @@ import {
   type StoreSettings,
 } from '../lib/store-room';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'StoreRow'>;
 
@@ -364,7 +365,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper },
   body: { padding: GUTTER, gap: SPACE.xl, paddingBottom: SPACE.xxxl, backgroundColor: MART.paper },
   identity: { gap: SPACE.xs },
@@ -399,4 +400,4 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   noteLink: { minHeight: 44, justifyContent: 'center' },
-});
+}));

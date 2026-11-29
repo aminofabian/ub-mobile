@@ -6,6 +6,7 @@ import { GUTTER, MART, RADIUS, SPACE, tint, MartText } from '@kiosk/staff';
 import { cancelDraft, listDrafts, openDraft, type DraftSummary } from '../api/draft-api';
 import type { CartLine } from '../lib/cart';
 import { BottomSheet } from './BottomSheet';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 function kes(amount: number): string {
   return `KES ${amount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -139,7 +140,7 @@ export function ParkedSalesSheet({
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               drafts === null ? (
-                <ActivityIndicator color={MART.fallbackPrimary} style={{ marginVertical: SPACE.xxxl }} />
+                <ListSkeleton rows={3} />
               ) : (
                 <View style={styles.empty}>
                   <View style={styles.emptyIcon}>
@@ -191,7 +192,7 @@ export function ParkedSalesSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: 'rgba(22,24,15,0.4)', justifyContent: 'flex-end' },
   // A native page sheet fills the card the system hands it; its own scrim, grip and top radius are gone.
   // The shell owns the ground, the padding and the grabber; this is just the column inside it.
@@ -269,4 +270,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyText: { textAlign: 'center', maxWidth: 260 },
-});
+}));

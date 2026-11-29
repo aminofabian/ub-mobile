@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HAIRLINE, MART, RADIUS, SHADOW, SPACE, TYPE, tint, zoneFor } from '../theme/mart';
+import { MART, RADIUS, SPACE, TYPE, tint } from '../theme/mart';
+import { Money } from '@kiosk/staff';
 import { MartButton, MartText, PressableScale } from '../theme/mart-ui';
+import { feel } from '../lib/feel';
 import type { Loaded } from '../lib/loaded';
-import type { TileView, Tone } from '../lib/today';
+import type { TileView } from '../lib/today';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -31,19 +33,12 @@ function iconFor(label: string): IconName {
  * can keep changing underneath without touching them.
  */
 
-/**
- * A section title with a short accent rule beside it, so headings read as deliberate dividers rather than
- * floating bold text. The rule is keyed off the words, so the same section keeps its colour.
- */
-export function SectionHead({ children, accent }: { children: string; accent?: string }) {
-  const bar = accent ?? zoneFor(children);
+/** A section title: the words alone, set a little apart from what came before. */
+export function SectionHead({ children }: { children: string }) {
   return (
-    <View style={styles.sectionHead}>
-      <View style={[styles.sectionBar, { backgroundColor: bar }]} />
-      <MartText variant="heading" accessibilityRole="header">
-        {children}
-      </MartText>
-    </View>
+    <MartText variant="heading" accessibilityRole="header" style={styles.sectionHead}>
+      {children}
+    </MartText>
   );
 }
 
@@ -112,7 +107,7 @@ export function RecentSalesFeed({ sales, now = Date.now() }: { sales: SaleLine[]
             </MartText>
           </View>
           <View style={{ alignItems: 'flex-end', gap: SPACE.xxs }}>
-            <MartText variant="price">{s.amount}</MartText>
+            <Money variant="price" text={s.amount} />
             <MartText variant="meta" color={MART.inkQuiet}>
               {timeAgo(s.soldAt, now)}
             </MartText>
@@ -124,29 +119,30 @@ export function RecentSalesFeed({ sales, now = Date.now() }: { sales: SaleLine[]
 }
 
 /**
- * The top of a screen, the same shape everywhere: a small eyebrow over a large title, with room for a
- * trailing mark. Gives each screen one strong, anchored headline instead of a stray line of bold text.
+ * The top of a screen, the same shape everywhere: the title, and under it one quiet line when there is something to
+ * say about what the screen covers ("Last 10 days"). The line sits below the title, never above it as a label.
  */
 export function ScreenHeader({
   eyebrow,
   title,
   trailing,
 }: {
+  /** The quiet line under the title. The name is kept from when it sat above. */
   eyebrow?: string | null;
   title: string;
   trailing?: React.ReactNode;
 }) {
   return (
     <View style={styles.screenHeader}>
-      <View style={{ flex: 1, gap: SPACE.xxs }}>
-        {eyebrow ? (
-          <MartText variant="shelf" color={MART.inkQuiet} style={{ letterSpacing: 0.8 }}>
-            {eyebrow.toUpperCase()}
-          </MartText>
-        ) : null}
-        <MartText variant="display" numberOfLines={2}>
+      <View style={{ flex: 1, gap: SPACE.xs }}>
+        <MartText variant="display" numberOfLines={2} accessibilityRole="header">
           {title}
         </MartText>
+        {eyebrow ? (
+          <MartText variant="meta" color={MART.inkMuted}>
+            {eyebrow}
+          </MartText>
+        ) : null}
       </View>
       {trailing ? <View>{trailing}</View> : null}
     </View>
@@ -205,13 +201,6 @@ export function Notice({ tone, children, action }: { tone: NoticeTone; children:
   );
 }
 
-const TONE_DOT: Record<Tone, string> = {
-  ok: MART.success,
-  ask: MART.fallbackAccent,
-  warn: MART.warning,
-  quiet: MART.inkQuiet,
-};
-
 /** A loading placeholder that breathes: a slow opacity pulse, so a waiting screen reads as alive, not frozen. */
 function Bone({ width, height }: { width: number | `${number}%`; height: number }) {
   const pulse = React.useRef(new Animated.Value(0.5)).current;
@@ -233,20 +222,12 @@ function Bone({ width, height }: { width: number | `${number}%`; height: number 
  * the person's role may not see it or the server could not be asked. A figure that could not be refreshed stays on the
  * screen, marked as old.
  */
-export function NumberTile(props: {
-  label: string;
-  zoneKey?: string;
-  state: Loaded<TileView>;
-  onPress?: () => void;
-  onRetry: () => void;
-  wide?: boolean;
-}) {
-  return props.wide ? <HeroTile {...props} /> : <CompactTile {...props} />;
+export function NumberTile(props: TileProps) {
+  return <HeroTile {...props} />;
 }
 
 type TileProps = {
   label: string;
-  zoneKey?: string;
   state: Loaded<TileView>;
   onPress?: () => void;
   onRetry: () => void;
@@ -275,7 +256,6 @@ function spokenFor(label: string, state: Loaded<TileView>): string {
  */
 function HeroTile({ label, state, onPress, onRetry }: TileProps) {
   const press = state.state === 'failed' ? onRetry : state.state === 'ok' ? onPress : undefined;
-  const green = MART.fallbackPrimary;
   const trend = state.state === 'ok' ? state.value.trend ?? null : null;
   const trendColor = trend?.dir === 'down' ? MART.danger : trend?.dir === 'up' ? MART.success : MART.inkQuiet;
   const trendIcon: IconName = trend?.dir === 'down' ? 'trending-down' : trend?.dir === 'up' ? 'trending-up' : 'remove';
@@ -288,14 +268,9 @@ function HeroTile({ label, state, onPress, onRetry }: TileProps) {
       style={styles.hero}
     >
       <View style={styles.heroHead}>
-        <View style={styles.heroHeadLeft}>
-          <View style={[styles.heroMark, { backgroundColor: tint(green, 0.1) }]}>
-            <Ionicons name={iconFor(label)} size={16} color={green} />
-          </View>
-          <MartText variant="shelf" color={MART.inkQuiet} numberOfLines={1}>
-            {label.toUpperCase()}
-          </MartText>
-        </View>
+        <MartText variant="label" color={MART.inkMuted} numberOfLines={1}>
+          {label}
+        </MartText>
         {press ? <Ionicons name="chevron-forward" size={18} color={MART.inkQuiet} /> : null}
       </View>
 
@@ -308,9 +283,7 @@ function HeroTile({ label, state, onPress, onRetry }: TileProps) {
 
       {state.state === 'ok' ? (
         <View style={{ gap: SPACE.sm }}>
-          <Text style={[styles.heroValue, { color: MART.ink }]} numberOfLines={1} adjustsFontSizeToFit>
-            {state.value.value}
-          </Text>
+          <Money text={state.value.value} variant="hero" color={MART.ink} numberOfLines={1} />
           <View style={styles.heroFooter}>
             {state.value.note ? (
               <MartText variant="meta" color={MART.inkMuted} numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -335,9 +308,7 @@ function HeroTile({ label, state, onPress, onRetry }: TileProps) {
                     {line.label}
                     {line.count !== null ? `  ·  ${line.count}` : ''}
                   </MartText>
-                  <MartText variant="label" color={MART.ink} numberOfLines={1}>
-                    {line.value}
-                  </MartText>
+                  <Money variant="label" text={line.value} color={MART.ink} numberOfLines={1} />
                 </View>
               ))}
             </View>
@@ -370,68 +341,68 @@ function HeroTile({ label, state, onPress, onRetry }: TileProps) {
   );
 }
 
-/** A supporting figure: an icon chip keyed to the tile, the number in title weight, a quiet note, and a chevron when it opens something. */
-function CompactTile({ label, zoneKey, state, onPress, onRetry }: TileProps) {
+/**
+ * One figure in a list of figures: what it is and a line about it on the left, the figure on the right. It says what it
+ * is while it loads, why it shows nothing when the role may not see it, and offers another try when the read failed.
+ * Figures stacked this way line up down the right edge and can be read like a statement.
+ */
+export function FigureRow({
+  label,
+  state,
+  first,
+  onPress,
+  onRetry,
+}: {
+  label: string;
+  state: Loaded<TileView>;
+  first?: boolean;
+  onPress?: () => void;
+  onRetry: () => void;
+}) {
   const press = state.state === 'failed' ? onRetry : state.state === 'ok' ? onPress : undefined;
-  const accent = state.state === 'ok' ? TONE_DOT[state.value.tone] : zoneFor(zoneKey ?? label);
-  return (
-    <PressableScale
-      accessibilityRole={press ? 'button' : 'text'}
-      accessibilityLabel={spokenFor(label, state)}
-      disabled={!press}
-      onPress={press}
-      style={[styles.tile, styles.tileHalf]}
-    >
-      <View style={styles.tileHead}>
-        <View style={[styles.tileIcon, { backgroundColor: tint(accent, 0.16) }]}>
-          <Ionicons name={iconFor(label)} size={16} color={accent} />
-        </View>
-        {press ? <Ionicons name="chevron-forward" size={16} color={MART.inkQuiet} /> : null}
+  const view = state.state === 'ok' ? state.value : null;
+  const loud = view !== null && (view.tone === 'warn' || view.tone === 'ask');
+  const note =
+    state.state === 'ok'
+      ? state.stale
+        ? 'Could not refresh. This is the last answer.'
+        : view?.note ?? null
+      : state.state === 'loading'
+        ? null
+        : state.state === 'failed'
+          ? `${state.words} Tap to try again.`
+          : state.words;
+  const content = (
+    <>
+      <View style={{ flex: 1, gap: SPACE.xxs }}>
+        <MartText variant="label">{label}</MartText>
+        {state.state === 'loading' ? (
+          <Bone width={110} height={12} />
+        ) : note ? (
+          <MartText variant="meta" color={state.state === 'ok' && state.stale ? MART.warning : MART.inkMuted} numberOfLines={2}>
+            {note}
+          </MartText>
+        ) : null}
       </View>
-
-      <MartText variant="meta" color={MART.inkQuiet} numberOfLines={1}>
-        {label}
-      </MartText>
-
-      {state.state === 'loading' ? (
-        <View style={{ gap: SPACE.xs }}>
-          <Bone width="55%" height={24} />
-          <Bone width="40%" height={13} />
-        </View>
+      {state.state === 'loading' ? <Bone width={72} height={18} /> : null}
+      {view ? (
+        <Money text={view.value} variant="title" color={loud ? MART.warning : MART.ink} numberOfLines={1} />
       ) : null}
-      {state.state === 'ok' ? (
-        <View style={{ gap: SPACE.xxs }}>
-          <Text style={[TYPE.title, { color: MART.ink }]} numberOfLines={1} adjustsFontSizeToFit>
-            {state.value.value}
-          </Text>
-          {state.value.note ? (
-            <MartText variant="meta" color={MART.inkMuted} numberOfLines={2}>
-              {state.value.note}
-            </MartText>
-          ) : null}
-          {state.stale ? (
-            <MartText variant="meta" color={MART.warning}>
-              Could not refresh. This is the last answer.
-            </MartText>
-          ) : null}
-        </View>
-      ) : null}
-      {state.state === 'denied' ? (
-        <MartText variant="meta" color={MART.inkMuted}>
-          {state.words}
-        </MartText>
-      ) : null}
-      {state.state === 'failed' ? (
-        <View style={{ gap: SPACE.xxs }}>
-          <MartText variant="meta" color={MART.inkMuted}>
-            {state.words}
-          </MartText>
-          <MartText variant="label" color={MART.info}>
-            Tap to try again
-          </MartText>
-        </View>
-      ) : null}
-    </PressableScale>
+      {press && state.state === 'ok' ? <Ionicons name="chevron-forward" size={16} color={MART.inkQuiet} /> : null}
+    </>
+  );
+  const style = [styles.figureRow, !first && styles.figureRule];
+  if (!press) {
+    return (
+      <View accessible accessibilityLabel={spokenFor(label, state)} style={style}>
+        {content}
+      </View>
+    );
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={spokenFor(label, state)} onPress={press} style={({ pressed }) => [style, pressed && { opacity: 0.6 }]}>
+      {content}
+    </Pressable>
   );
 }
 
@@ -443,6 +414,7 @@ export function Row({
   icon,
   onPress,
   accessibilityLabel,
+  compact = false,
 }: {
   title: string;
   subtitle?: string | null;
@@ -450,16 +422,16 @@ export function Row({
   icon?: IconName;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** A denser row for long management lists: the same hierarchy at the body's scale, not the heading's. */
+  compact?: boolean;
 }) {
   const label = accessibilityLabel ?? (subtitle ? `${title}. ${subtitle}` : title);
   const mark = icon ?? iconFor(title);
   const content = (
     <>
-      <View style={[styles.rowMark, { backgroundColor: tint(MART.fallbackPrimary, 0.1) }]}>
-        <Ionicons name={mark} size={20} color={MART.fallbackPrimary} />
-      </View>
+      <Ionicons name={mark} size={compact ? 20 : 22} color={MART.inkMuted} style={styles.rowIcon} />
       <View style={{ flex: 1, gap: SPACE.xxs }}>
-        <MartText variant="heading" numberOfLines={2}>
+        <MartText variant={compact ? 'label' : 'heading'} numberOfLines={2}>
           {title}
         </MartText>
         {subtitle ? (
@@ -476,9 +448,10 @@ export function Row({
     </>
   );
   // A row nobody can tap is read as text, not as a button that is switched off.
+  const rowStyle = [styles.row, compact && styles.rowCompact];
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={label} style={styles.row}>
+      <View accessible accessibilityLabel={label} style={rowStyle}>
         {content}
       </View>
     );
@@ -488,7 +461,7 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={styles.row}
+      style={rowStyle}
     >
       {content}
     </PressableScale>
@@ -498,7 +471,9 @@ export function Row({
 export type ChipTone = 'ask' | 'ok' | 'quiet' | 'warn' | 'bad';
 
 const CHIP_SURFACE: Record<ChipTone, string> = {
-  ask: tint(MART.fallbackAccent, 0.22),
+  get ask() {
+    return tint(MART.fallbackAccent, 0.22);
+  },
   ok: MART.successSurface,
   quiet: MART.paperSunken,
   warn: MART.warningSurface,
@@ -514,7 +489,7 @@ export function Chip({ label, tone = 'quiet' }: { label: string; tone?: ChipTone
   );
 }
 
-/** A choice between a few things, one of them always chosen. */
+/** A choice between a few things, one of them always chosen. The chosen lobe slides rather than blinking. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -526,23 +501,49 @@ export function Segmented<T extends string>({
   onChange: (key: T) => void;
   disabled?: boolean;
 }) {
+  const index = Math.max(0, options.findIndex((option) => option.key === value));
+  const at = React.useRef(new Animated.Value(index)).current;
+  const [width, setWidth] = React.useState(0);
+  const gap = 4;
+  const pad = 4;
+
+  React.useEffect(() => {
+    Animated.spring(at, { toValue: index, stiffness: 340, damping: 30, mass: 0.7, useNativeDriver: true }).start();
+  }, [at, index]);
+
+  const slot = width > 0 ? (width - pad * 2 - gap * (options.length - 1)) / options.length : 0;
   return (
-    <View accessibilityRole="tablist" style={styles.segmented}>
+    <View
+      accessibilityRole="tablist"
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={styles.segmented}
+    >
+      {slot > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.segmentIndicator, { width: slot, transform: [{ translateX: Animated.multiply(at, slot + gap) }] }]}
+        />
+      ) : null}
       {options.map((option) => {
         const selected = option.key === value;
         return (
-          <Pressable
-            key={option.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected, disabled: disabled === true }}
-            disabled={disabled}
-            onPress={() => onChange(option.key)}
-            style={[styles.segment, selected && styles.segmentSelected, disabled === true && { opacity: 0.55 }]}
-          >
-            <MartText variant="label" color={selected ? MART.ink : MART.inkMuted}>
-              {option.label}
-            </MartText>
-          </Pressable>
+          <View key={option.key} style={styles.segmentSlot}>
+            <PressableScale
+              accessibilityRole="tab"
+              accessibilityState={{ selected, disabled: disabled === true }}
+              disabled={disabled}
+              scaleTo={0.98}
+              onPress={() => {
+                if (option.key !== value) feel.select();
+                onChange(option.key);
+              }}
+              style={[styles.segment, disabled === true && { opacity: 0.55 }]}
+            >
+              <MartText variant="label" color={selected ? MART.ink : MART.inkMuted}>
+                {option.label}
+              </MartText>
+            </PressableScale>
+          </View>
         );
       })}
     </View>
@@ -589,9 +590,7 @@ export function Message({ title, body, action, icon }: { title: string; body?: s
   const mark = icon ?? 'sparkles-outline';
   return (
     <View style={styles.message}>
-      <View style={[styles.messageBadge, { backgroundColor: tint(MART.fallbackPrimary, 0.1) }]}>
-        <Ionicons name={mark} size={28} color={MART.fallbackPrimary} />
-      </View>
+      <Ionicons name={mark} size={30} color={MART.inkQuiet} style={{ marginBottom: SPACE.xs }} />
       <MartText variant="title" style={{ textAlign: 'center' }}>
         {title}
       </MartText>
@@ -620,6 +619,12 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
     </View>
   );
 }
+
+/**
+ * How a surface is set apart from the page: one thin edge, and no shadow. A card is declared once. An edge and a soft
+ * shadow together read as neither, and a shadow on every row makes a list look like a pile of buttons.
+ */
+const EDGE = { borderWidth: 1, borderColor: MART.border } as const;
 
 const styles = StyleSheet.create({
   notice: {
@@ -653,22 +658,14 @@ const styles = StyleSheet.create({
   },
   // A section title: a short accent rule, then the words.
   sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-  },
-  sectionBar: {
-    width: 4,
-    height: 18,
-    borderRadius: RADIUS.pill,
+    marginTop: SPACE.sm,
   },
   // The shared white surface for forms and summaries: soft lift, no hard border.
   panel: {
     padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    ...EDGE,
   },
   feedEmpty: {
     flexDirection: 'row',
@@ -690,48 +687,22 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: RADIUS.pill,
   },
-  messageBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACE.xs,
-  },
-  // The press feedback the whole set shares: a small, instant scale-down that says "heard you".
-  pressedScale: {
-    transform: [{ scale: 0.97 }],
-    opacity: 0.96,
-  },
   // The lead figure: a clean white card, set apart by a hairline, not a fill.
   hero: {
     minHeight: 128,
     flexBasis: '100%',
     flexGrow: 1,
     padding: SPACE.xl,
-    borderRadius: RADIUS.xl,
-    gap: SPACE.lg,
+    borderRadius: RADIUS.md,
+    gap: SPACE.md,
     backgroundColor: MART.paperElevated,
-    ...SHADOW.hero,
+    ...EDGE,
   },
   heroHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACE.md,
-  },
-  heroHeadLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    flexShrink: 1,
-  },
-  heroMark: {
-    width: 32,
-    height: 32,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   heroValue: { ...TYPE.hero },
   heroFooter: {
@@ -763,55 +734,20 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: RADIUS.pill,
   },
-  tile: {
-    // Tall enough to hold a two-line note, so a one-line and a two-line tile in the same row match.
-    minHeight: 124,
-    padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
-    gap: SPACE.xs,
-    backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
-  },
-  tileHalf: {
-    flexBasis: '47%',
-    flexGrow: 1,
-  },
-  tileHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.sm,
-  },
-  tileIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: RADIUS.pill,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.md,
     padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
+    minHeight: 64,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    ...EDGE,
   },
-  rowMark: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  rowIcon: { width: 26, textAlign: 'center' },
+  rowCompact: { minHeight: 56, paddingVertical: SPACE.md, paddingHorizontal: SPACE.md },
+  figureRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 60, paddingVertical: SPACE.md },
+  figureRule: { borderTopWidth: 1, borderTopColor: MART.border },
   chip: {
     borderRadius: RADIUS.pill,
     paddingHorizontal: SPACE.md,
@@ -831,8 +767,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: RADIUS.pill,
     paddingHorizontal: SPACE.md,
+    zIndex: 1,
   },
-  segmentSelected: {
+  segmentSlot: { flex: 1 },
+  segmentIndicator: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: RADIUS.pill,
     backgroundColor: MART.paperElevated,
     shadowColor: MART.ink,
     shadowOpacity: 0.1,

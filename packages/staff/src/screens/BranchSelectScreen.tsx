@@ -5,6 +5,7 @@ import type { BranchOption } from '@kiosk/core';
 import { FONT, MART, onFill, RADIUS, SPACE, tint, TYPE, zoneFor } from '../theme/mart';
 import { MartText, Screen } from '../theme/mart-ui';
 import { Entrance } from '../theme/Entrance';
+import { brandSheet } from '@kiosk/ui';
 
 interface BranchSelectScreenProps {
   branches: BranchOption[];
@@ -160,7 +161,7 @@ export function BranchSelectScreen({
 
 const EDGE = SPACE.xxl; // 28
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   container: { paddingHorizontal: 0, paddingBottom: SPACE.lg },
   form: { flexGrow: 1 },
   pass: {
@@ -272,4 +273,4 @@ const styles = StyleSheet.create({
   footerText: { textAlign: 'center', maxWidth: 300 },
   footerMark: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   footerDot: { width: 10, height: 10, borderRadius: 999 },
-});
+}));

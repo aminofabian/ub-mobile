@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MART, RADIUS, SPACE, tint, MartText, onFill } from '@kiosk/staff';
+import { brandSheet } from '@kiosk/ui';
 
 export type Choice = { id: string; name: string };
 
@@ -110,7 +111,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { gap: SPACE.sm },
   loading: { alignSelf: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
@@ -160,4 +161,4 @@ const styles = StyleSheet.create({
   },
   cancelBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.5 },
-});
+}));

@@ -5,6 +5,7 @@ import { MART, RADIUS, SPACE, tint, onFill, MartText } from '@kiosk/staff';
 import type { CartItem } from '../lib/cart';
 import { formatMoney, toCents } from '../lib/money';
 import { formatKg, previewWeighedLine, weightForSpend } from '../lib/weight';
+import { brandSheet } from '@kiosk/ui';
 
 interface WeightPromptProps {
   item: CartItem | null;
@@ -259,7 +260,7 @@ export function WeightPrompt({ item, inBasket, mode, onCancel, onConfirm, onNotW
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(22,24,15,0.4)',
@@ -337,4 +338,4 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: MART.fallbackPrimary },
   btnOff: { opacity: 0.45 },
   pressed: { opacity: 0.8 },
-});
+}));

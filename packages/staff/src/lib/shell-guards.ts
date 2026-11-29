@@ -6,15 +6,22 @@ import type { EntryStage } from './entry';
  * the answer to a question that was asked for it.
  */
 
-export type ShellStageName = 'signin' | 'checking' | 'signing_out' | 'pairing' | Exclude<EntryStage['name'], 'signed_out'>;
+export type ShellStageName =
+  | 'signin'
+  | 'checking'
+  | 'signing_out'
+  | 'restoring'
+  | 'pairing'
+  | Exclude<EntryStage['name'], 'signed_out'>;
 
 /**
  * Whether "your session is gone" (a request failed and could not be refreshed) is news. On the sign-in screen, the
  * pairing screen and while signing out there is no session to lose: a request that was already on its way when the
- * person left must not put "You were signed out" on the screen they just reached.
+ * person left must not put "You were signed out" on the screen they just reached. Nor on the opening screen, where the
+ * only session that could be lost is the one being looked for.
  */
 export function sessionLossMatters(stage: ShellStageName): boolean {
-  return stage !== 'signin' && stage !== 'pairing' && stage !== 'signing_out';
+  return stage !== 'signin' && stage !== 'pairing' && stage !== 'signing_out' && stage !== 'restoring';
 }
 
 /**

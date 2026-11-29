@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { MART, RADIUS, SPACE, SHADOW, tint } from '@kiosk/staff';
 import { useReducedMotion } from '../lib/motion';
+import { brandSheet } from '@kiosk/ui';
 
 const TEETH_COUNT = 26;
 
@@ -84,7 +85,7 @@ export function Printout({ children }: { children: React.ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   frame: { gap: 0 },
   head: { alignItems: 'center', paddingHorizontal: SPACE.md },
   roll: {
@@ -127,4 +128,4 @@ const styles = StyleSheet.create({
   },
   tooth: { width: 9, height: 5, backgroundColor: MART.paper, borderRadius: 1 },
   probe: { position: 'absolute', left: 0, right: 0, opacity: 0, zIndex: -1 },
-});
+}));

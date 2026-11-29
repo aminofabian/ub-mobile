@@ -5,6 +5,7 @@ import type { ApiClient } from '@kiosk/core';
 import { MART, RADIUS, SPACE, onFill, MartText } from '@kiosk/staff';
 import { recordDrawout } from '../api/pos-api';
 import { BottomSheet } from './BottomSheet';
+import { brandSheet } from '@kiosk/ui';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 /** The cash pay-out reasons a till reaches for. The value is what the server records; the label is shown. */
@@ -169,7 +170,7 @@ export function DrawoutSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: 'rgba(22,24,15,0.4)', justifyContent: 'flex-end' },
   // A native page sheet fills the card the system hands it; its own scrim, grip and top radius are gone.
   sheet: {
@@ -231,4 +232,4 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: MART.fallbackPrimary },
   btnOff: { opacity: 0.45 },
   pressed: { opacity: 0.8 },
-});
+}));

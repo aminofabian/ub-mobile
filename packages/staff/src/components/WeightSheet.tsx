@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { MART, RADIUS, SPACE, tint } from '../theme/mart';
 import { MartText } from '../theme/mart-ui';
 import { Sheet } from './Sheet';
+import { brandSheet } from '@kiosk/ui';
 
 /** The fractions a counter reaches for most, in thousandths of the item's unit. */
 const QUICK = [
@@ -190,7 +191,7 @@ export function WeightSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   body: { gap: SPACE.md, paddingTop: SPACE.xs },
   modes: { flexDirection: 'row', gap: 6, padding: 3, borderRadius: RADIUS.pill, backgroundColor: MART.paperSunken },
   mode: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill },
@@ -206,4 +207,4 @@ const styles = StyleSheet.create({
   cancel: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, backgroundColor: MART.paperSunken },
   add: { flex: 2, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, backgroundColor: MART.fallbackPrimary },
   pressed: { opacity: 0.85 },
-});
+}));

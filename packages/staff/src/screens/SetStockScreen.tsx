@@ -21,6 +21,7 @@ import { fetchAllocation, fetchFreshItem, postBatchDecrease, postStockIncrease }
 import { Gloss } from '../theme/Gloss';
 import { FONT, GUTTER, MART, RADIUS, SHADOW, SPACE, WEIGHT, tint, zoneFor } from '../theme/mart';
 import { MartButton, MartText, PressableScale } from '../theme/mart-ui';
+import { brandSheet } from '@kiosk/ui';
 
 type Plan = { kind: 'increase'; units: number; unitCostCents: number; note: string } | { kind: 'decrease'; units: number; note: string };
 
@@ -411,7 +412,7 @@ function NoteLine({ tone, words }: { tone: 'ok' | 'warn' | 'danger' | 'info'; wo
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   noteLine: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: RADIUS.md },
   changeCard: {
     gap: 6,
@@ -471,4 +472,4 @@ const styles = StyleSheet.create({
   },
   quietLabel: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium },
   dim: { opacity: 0.5 },
-});
+}));

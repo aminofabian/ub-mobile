@@ -1,22 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { MartText } from '@kiosk/staff';
 import { MART, SHADOW, SPACE, onFill } from '../theme/mart';
 import { tapTab } from '../lib/tap-route';
-import type { OwnerTab } from '../lib/owner-access';
+import type { OwnerPlace } from '../lib/owner-access';
 
 type Pulse = { key: string; title: string; body: string; kind: string };
 
 const TONE: Record<string, { icon: keyof typeof Ionicons.glyphMap; wash: string; ink: string }> = {
   shift: { icon: 'time-outline', wash: '#2f7a21', ink: '#ffffff' },
-  money: { icon: 'trending-up', wash: MART.fallbackPrimary, ink: '#1a1208' },
+  money: { icon: 'trending-up', get wash() { return MART.fallbackPrimary; }, ink: '#1a1208' },
   supply: { icon: 'cube-outline', wash: '#0b5cab', ink: '#ffffff' },
   order: { icon: 'cart-outline', wash: '#0b5cab', ink: '#ffffff' },
   alert: { icon: 'alert-circle-outline', wash: '#b42318', ink: '#ffffff' },
-  credit: { icon: 'wallet-outline', wash: MART.fallbackPrimary, ink: '#1a1208' },
+  credit: { icon: 'wallet-outline', get wash() { return MART.fallbackPrimary; }, ink: '#1a1208' },
 };
 
 function toneFor(kind: string) {
@@ -33,15 +33,21 @@ function toneFor(kind: string) {
  * the app is in the background; this card is the same news, in the shop's own colours.
  */
 export function ShopPulse({
-  tabs,
   onOpen,
 }: {
-  tabs: readonly OwnerTab[];
-  onOpen: (tab: OwnerTab) => void;
+  onOpen: (place: OwnerPlace) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [pulse, setPulse] = useState<Pulse | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enter = useRef(new Animated.Value(0)).current;
+
+  // A notice drops in from above the page rather than appearing on top of it, so the eye is caught before the words.
+  useEffect(() => {
+    if (!pulse) return;
+    enter.setValue(0);
+    Animated.spring(enter, { toValue: 1, stiffness: 280, damping: 24, mass: 0.8, useNativeDriver: true }).start();
+  }, [enter, pulse?.key]);
 
   useEffect(() => {
     const sub = Notifications.addNotificationReceivedListener((notice) => {
@@ -62,33 +68,43 @@ export function ShopPulse({
 
   if (!pulse) return null;
   const tone = toneFor(pulse.kind);
-  const tab = tapTab({ kind: pulse.kind });
+  const place = tapTab({ kind: pulse.kind });
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + 8 }]}>
-      <Pressable
-        onPress={() => {
-          setPulse(null);
-          onOpen(tabs.includes(tab) ? tab : 'Today');
+      <Animated.View
+        style={{
+          opacity: enter,
+          transform: [
+            { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) },
+            { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) },
+          ],
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`${pulse.title}. ${pulse.body}`}
-        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
       >
-        <View style={[styles.mark, { backgroundColor: tone.wash }]}>
-          <Ionicons name={tone.icon} size={18} color={tone.ink} />
-        </View>
-        <View style={styles.copy}>
-          <MartText variant="label" numberOfLines={1}>
-            {pulse.title}
-          </MartText>
-          {pulse.body ? (
-            <MartText variant="meta" color={MART.inkMuted} numberOfLines={3}>
-              {pulse.body}
+        <Pressable
+          onPress={() => {
+            setPulse(null);
+            onOpen(place);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${pulse.title}. ${pulse.body}`}
+          style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+        >
+          <View style={[styles.mark, { backgroundColor: tone.wash }]}>
+            <Ionicons name={tone.icon} size={18} color={tone.ink} />
+          </View>
+          <View style={styles.copy}>
+            <MartText variant="label" numberOfLines={1}>
+              {pulse.title}
             </MartText>
-          ) : null}
-        </View>
-      </Pressable>
+            {pulse.body ? (
+              <MartText variant="meta" color={MART.inkMuted} numberOfLines={3}>
+                {pulse.body}
+              </MartText>
+            ) : null}
+          </View>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }

@@ -4,11 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readFailureWords } from '@kiosk/core';
-import { GUTTER, MART, RADIUS, SPACE, tint, MartText, onFill } from '@kiosk/staff';
+import { GUTTER, MART, RADIUS, SPACE, TicketCard, TicketTag, tint, MartText, onFill } from '@kiosk/staff';
 import { countLine, fetchBatch, finishBatch } from '../api/count-cycle-api';
 import { batchIsClosed, batchProgress, isCounted, lineDifference, type Batch, type BatchLine } from '../lib/count-cycle';
 import { useStockSession } from '../lib/session';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'BatchCount'>;
 
@@ -167,9 +168,7 @@ export function BatchCountScreen({ route, navigation }: Props) {
 
   if (phase.name === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={MART.fallbackPrimary} />
-      </View>
+      <ListSkeleton />
     );
   }
   if (phase.name === 'failed') {
@@ -258,38 +257,29 @@ export function BatchCountScreen({ route, navigation }: Props) {
           const counted = isCounted(item);
           const diff = lineDifference(item);
           return (
-            <Pressable
+            <TicketCard
+              dense
+              title={item.itemName}
+              subtitle={[item.aisle ? `Aisle ${item.aisle}` : null, item.barcode || item.itemSku].filter(Boolean).join(' · ') || 'On this batch'}
+              selected={editing?.lineId === item.lineId}
               onPress={() => openEntry(item)}
-              style={[styles.lineRow, editing?.lineId === item.lineId && styles.lineOn]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: editing?.lineId === item.lineId }}
+              right={<TicketTag label={counted ? qty(item.countedQty) : 'To count'} tone={counted ? 'ok' : 'quiet'} />}
             >
-              <View style={[styles.lineMark, { backgroundColor: counted ? MART.successSurface : MART.paperSunken }]}>
-                <Ionicons
-                  name={counted ? 'checkmark' : 'ellipse-outline'}
-                  size={16}
-                  color={counted ? MART.success : MART.inkQuiet}
-                />
-              </View>
-              <View style={styles.lineBody}>
-                <MartText variant="heading" numberOfLines={1}>
-                  {item.itemName}
-                </MartText>
-                <MartText variant="meta" color={MART.inkQuiet} numberOfLines={1}>
-                  {[item.aisle ? `Aisle ${item.aisle}` : null, item.barcode || item.itemSku].filter(Boolean).join(' · ') || 'On this batch'}
-                </MartText>
-              </View>
-              <View style={styles.lineRight}>
-                <MartText variant="title" color={counted ? MART.ink : MART.inkQuiet}>
-                  {counted ? qty(item.countedQty) : '—'}
-                </MartText>
-                {counted && diff !== null && diff !== 0 ? (
-                  <MartText variant="meta" color={diff < 0 ? MART.danger : MART.success}>
-                    {diff > 0 ? `+${diff}` : String(diff)}
+              <View style={styles.ticketFigures}>
+                <View style={styles.ticketFigure}>
+                  <MartText variant="shelf" color={MART.inkQuiet}>SYSTEM</MartText>
+                  <MartText variant="label">
+                    {b.showsSystemStock && item.systemQty !== null ? String(item.systemQty) : '—'}
                   </MartText>
-                ) : null}
+                </View>
+                <View style={styles.ticketFigure}>
+                  <MartText variant="shelf" color={MART.inkQuiet}>DIFFERENCE</MartText>
+                  <MartText variant="label" color={diff !== null && diff !== 0 ? (diff < 0 ? MART.danger : MART.success) : MART.inkQuiet}>
+                    {diff === null ? '—' : diff > 0 ? `+${diff}` : String(diff)}
+                  </MartText>
+                </View>
               </View>
-            </Pressable>
+            </TicketCard>
           );
         }}
       />
@@ -392,7 +382,7 @@ export function BatchCountScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper },
   centerPad: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper, padding: GUTTER, gap: SPACE.sm },
@@ -449,8 +439,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  list: { paddingBottom: SPACE.xxxl },
+  list: { padding: SPACE.md, paddingBottom: SPACE.xxxl, gap: SPACE.sm },
   empty: { textAlign: 'center', padding: SPACE.xxl },
+  ticketFigures: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.lg },
+  ticketFigure: { flex: 1, gap: 1 },
   lineRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -540,4 +532,4 @@ const styles = StyleSheet.create({
     backgroundColor: MART.paper,
   },
   sheetRow: { flexDirection: 'row', gap: SPACE.md },
-});
+}));

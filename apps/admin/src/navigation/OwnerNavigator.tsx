@@ -1,33 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, AppState } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { ApiClient } from '@kiosk/core';
-import { OrdersScreen, ReceiveOrderScreen, ReceiveScreen } from '@kiosk/orders';
+import { martTabOptions, type IconSpec } from '@kiosk/nav';
+import { OrderPadScreen, OrdersScreen, padAccess, ReceiveOrderScreen, ReceiveScreen } from '@kiosk/orders';
 import { createRealtimeClient } from '@kiosk/realtime';
 import { SetStockScreen, type StaffSession } from '@kiosk/staff';
 import { API_BASE_URL } from '../lib/config';
 import { emitLiveRefresh, type LiveTopic } from '../lib/live-refresh';
-import { ownerAccess, visibleTabs, type OwnerAccess, type OwnerTab } from '../lib/owner-access';
+import { moreSections, ownerAccess, visibleTabs, type OwnerAccess, type OwnerPlace, type OwnerTab } from '../lib/owner-access';
+import { usePendingInvoiceCount } from '../lib/pending-invoices';
 import { OwnerCreditScreen } from '../screens/owner/OwnerCreditScreen';
 import { OwnerCreditTabScreen } from '../screens/owner/OwnerCreditTabScreen';
 import { OwnerMoreScreen } from '../screens/owner/OwnerMoreScreen';
 import { OwnerOrdersScreen } from '../screens/owner/OwnerOrdersScreen';
 import { OwnerBranchesScreen } from '../screens/owner/OwnerBranchesScreen';
 import { OwnerCatalogueScreen } from '../screens/owner/OwnerCatalogueScreen';
+import { OwnerProductScreen } from '../screens/owner/OwnerProductScreen';
 import { OwnerReportsScreen } from '../screens/owner/OwnerReportsScreen';
 import { OwnerSettingsScreen } from '../screens/owner/OwnerSettingsScreen';
 import { OwnerStaffScreen } from '../screens/owner/OwnerStaffScreen';
 import { OwnerStockScreen } from '../screens/owner/OwnerStockScreen';
+import { UnsentBar } from '../components/UnsentBar';
+import { OwnerLookScreen } from '../screens/owner/OwnerLookScreen';
+import { OwnerSupplierScreen } from '../screens/owner/OwnerSupplierScreen';
 import { InvoicesScreen } from '../screens/InvoicesScreen';
 import { SellScreen } from '../screens/SellScreen';
 import { TodayScreen } from '../screens/owner/TodayScreen';
-import { FONT, MART, TYPE } from '../theme/mart';
+import { FONT, MART } from '../theme/mart';
 import { ensurePushChannels } from '../lib/push-channels';
+import { ConfirmProvider } from '../components/confirm';
 import { NotificationTapRouter } from './NotificationTapRouter';
+import { OwnerTabBar } from './OwnerTabBar';
 import { ShopPulse } from './ShopPulse';
 import type { OwnerStackParamList, OwnerTabParamList } from './owner-types';
 
@@ -35,7 +42,10 @@ const NAV_THEME = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    primary: MART.fallbackPrimary,
+    // Read when the navigation draws, not when this file loads: the tint follows the shop that is open.
+    get primary(): string {
+      return MART.fallbackPrimary;
+    },
     background: MART.paper,
     card: MART.paper,
     text: MART.ink,
@@ -47,27 +57,26 @@ const screenChrome = {
   headerStyle: { backgroundColor: MART.paper },
   headerShadowVisible: false,
   headerTintColor: MART.ink,
+  // The arrow alone: the label would name the tab bar's container ("Main"), which means nothing to the person.
+  headerBackButtonDisplayMode: 'minimal',
   headerTitleStyle: { fontFamily: FONT.bold, fontSize: 18, color: MART.ink },
   contentStyle: { backgroundColor: MART.paper },
 } as const;
 
-const TAB_ICONS: Record<OwnerTab, keyof typeof Ionicons.glyphMap> = {
-  Sell: 'pricetag',
-  Today: 'pulse',
-  Invoices: 'receipt',
-  Orders: 'cart',
-  Stock: 'cube',
-  Credit: 'wallet',
-  More: 'ellipsis-horizontal',
+const TAB_ICONS: Record<OwnerTab, IconSpec> = {
+  Sell: { rest: 'pricetag-outline', live: 'pricetag' },
+  Today: { rest: 'pulse-outline', live: 'pulse' },
+  Orders: { rest: 'cart-outline', live: 'cart' },
+  Stock: { rest: 'cube-outline', live: 'cube' },
+  // The ellipsis has no outline face; the same mark simply takes the active tint.
+  More: { rest: 'ellipsis-horizontal', live: 'ellipsis-horizontal' },
 };
 
 const TAB_TITLES: Record<OwnerTab, string> = {
   Sell: 'Sell',
   Today: 'Today',
-  Invoices: 'Invoices',
   Orders: 'Orders',
   Stock: 'Stock',
-  Credit: 'Credit',
   More: 'More',
 };
 
@@ -95,7 +104,7 @@ function showAlertsWhileOpen(): void {
 }
 
 type Go = {
-  tab: (tab: Exclude<OwnerTab, 'Today' | 'More'>) => void;
+  place: (place: OwnerPlace) => void;
 };
 
 type Shop = {
@@ -113,10 +122,24 @@ type Shop = {
  * a role may not see costs no request. The sign-in, the check that the app fits the person and the choice of branch
  * are `StaffShell`'s, and have happened before this is drawn.
  */
-export function OwnerNavigator({ session }: { session: StaffSession }) {
-  const { api, tenant, user, branchId, branchName, shiftsDisabled, signOut } = session;
+export function OwnerNavigator({
+  session,
+  onOpenStockRoom,
+  onOpenCounter,
+  onOpenTill,
+}: {
+  session: StaffSession;
+  /** Opens the Stock screens, for someone whose permissions cover them. */
+  onOpenStockRoom?: () => void;
+  /** Opens the Grocery counter's screens, for someone whose permissions cover them. */
+  onOpenCounter?: () => void;
+  /** Opens the full till, for someone whose permissions cover it. */
+  onOpenTill?: () => void;
+}) {
+  const { api, tenant, user, branchId, branchName, shiftsDisabled, signOut, refreshShop, wearLookNow } = session;
   const access = useMemo(() => ownerAccess(user), [user]);
   const tabs = useMemo(() => visibleTabs(access), [access]);
+  const pad = useMemo(() => padAccess(user.permissions), [user.permissions]);
   const navigationRef = useMemo(() => createNavigationContainerRef<OwnerStackParamList>(), []);
   const [ready, setReady] = useState(false);
 
@@ -156,23 +179,32 @@ export function OwnerNavigator({ session }: { session: StaffSession }) {
     [api, tenant.displayName, tenant.host, branchId, branchName, shiftsDisabled]
   );
 
-  const openTab = useCallback<Go['tab']>(
-    (tab) => {
-      if (navigationRef.isReady()) navigationRef.navigate('Main', { screen: tab }, { pop: true });
+  const sections = useMemo(() => moreSections(access), [access]);
+  // Invoices live inside More, so More carries their count; see `usePendingInvoiceCount`.
+  const pendingInvoices = usePendingInvoiceCount(api, branchId, access.invoices);
+
+  const openPlace = useCallback<Go['place']>(
+    (place) => {
+      if (!navigationRef.isReady()) return;
+      // Invoices and Credit are no longer tabs; they are ordinary screens above them, reached from More.
+      if (place === 'Invoices' || place === 'Credit') {
+        if (!sections.includes(place)) {
+          navigationRef.navigate('Main', { screen: 'Today' }, { pop: true });
+          return;
+        }
+        navigationRef.navigate(place);
+        return;
+      }
+      navigationRef.navigate('Main', { screen: place }, { pop: true });
     },
-    [navigationRef]
+    [navigationRef, sections]
   );
 
   return (
-    <NavigationContainer ref={navigationRef} theme={NAV_THEME} onReady={() => setReady(true)}>
-      <NotificationTapRouter ready={ready} navigationRef={navigationRef} tabs={tabs} />
-      <ShopPulse
-        tabs={tabs}
-        onOpen={(tab) => {
-          if (!navigationRef.isReady()) return;
-          navigationRef.navigate('Main', { screen: tabs.includes(tab) ? tab : 'Today' }, { pop: true });
-        }}
-      />
+    <ConfirmProvider>
+      <NavigationContainer ref={navigationRef} theme={NAV_THEME} onReady={() => setReady(true)}>
+      <NotificationTapRouter ready={ready} navigationRef={navigationRef} tabs={tabs} sections={sections} />
+      <ShopPulse onOpen={openPlace} />
       <Stack.Navigator screenOptions={screenChrome}>
         <Stack.Screen name="Main" options={{ headerShown: false }}>
           {() => (
@@ -181,9 +213,14 @@ export function OwnerNavigator({ session }: { session: StaffSession }) {
               access={access}
               tabs={tabs}
               personName={(typeof user.name === 'string' ? user.name.trim() : '') || user.email || 'Signed in'}
+              greetingName={typeof user.name === 'string' ? user.name.trim() : ''}
               roleName={user.roleName || ''}
-              openTab={openTab}
+              openPlace={openPlace}
+              moreBadge={pendingInvoices ?? undefined}
               onSignOut={signOut}
+              {...(onOpenStockRoom ? { onOpenStockRoom } : {})}
+              {...(onOpenCounter ? { onOpenCounter } : {})}
+              {...(onOpenTill ? { onOpenTill } : {})}
               open={{
                 receive: () => navigationRef.isReady() && navigationRef.navigate('ReceiveOrders'),
                 orderFromSuppliers: () => navigationRef.isReady() && navigationRef.navigate('OrderPortal'),
@@ -191,10 +228,35 @@ export function OwnerNavigator({ session }: { session: StaffSession }) {
                 tab: (found) =>
                   navigationRef.isReady() &&
                   navigationRef.navigate('CreditTab', { customerId: found.customerId, name: found.name, owedCents: found.owedCents, phone: found.phone }),
+                invoices: () => navigationRef.isReady() && navigationRef.navigate('Invoices'),
+                credit: () => navigationRef.isReady() && navigationRef.navigate('Credit'),
                 staff: () => navigationRef.isReady() && navigationRef.navigate('Staff'),
                 reports: () => navigationRef.isReady() && navigationRef.navigate('Reports'),
+                products: () => navigationRef.isReady() && navigationRef.navigate('Catalogue'),
+                ...(pad.read || pad.manage ? { orderPad: () => navigationRef.isReady() && navigationRef.navigate('OrderPad') } : {}),
+                supplier: (supplier) => navigationRef.isReady() && navigationRef.navigate('Supplier', supplier),
+                ...(access.look ? { look: () => navigationRef.isReady() && navigationRef.navigate('Look') } : {}),
                 settings: () => navigationRef.isReady() && navigationRef.navigate('Settings'),
               }}
+            />
+          )}
+        </Stack.Screen>
+        {/* These two used to be tabs. They are still one tap from More, and a push about either opens them here. */}
+        <Stack.Screen name="Invoices" options={{ title: 'Invoices' }}>
+          {() => <InvoicesScreen api={api} branchId={branchId} />}
+        </Stack.Screen>
+        <Stack.Screen name="Credit" options={{ title: 'Credit' }}>
+          {({ navigation }) => (
+            <OwnerCreditScreen
+              api={api}
+              onOpenTab={(found) =>
+                navigation.navigate('CreditTab', {
+                  customerId: found.customerId,
+                  name: found.name,
+                  owedCents: found.owedCents,
+                  phone: found.phone,
+                })
+              }
             />
           )}
         </Stack.Screen>
@@ -248,14 +310,56 @@ export function OwnerNavigator({ session }: { session: StaffSession }) {
             />
           )}
         </Stack.Screen>
-        <Stack.Screen name="Catalogue" options={{ title: 'Catalogue', headerTitle: '' }}>
-          {() => <OwnerCatalogueScreen api={api} branchId={branchId} />}
+        <Stack.Screen name="Catalogue" options={{ title: 'Products', headerTitle: '' }}>
+          {({ navigation }) => (
+            <OwnerCatalogueScreen
+              api={api}
+              branchId={branchId}
+              canEdit={access.editProducts}
+              onOpenProduct={(itemId) => navigation.navigate('Product', { itemId })}
+              onEditPrice={(itemId) => navigation.navigate('Product', { itemId, open: 'prices' })}
+              {...(access.writeStock ? { onSetStock: (itemId: string) => navigation.navigate('SetStock', { itemId }) } : {})}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="Product" options={{ title: 'Product', headerTitle: '' }} getId={({ params }) => params.itemId}>
+          {({ route, navigation }) => (
+            <OwnerProductScreen
+              api={api}
+              branchId={branchId}
+              itemId={route.params.itemId}
+              {...(route.params.open ? { openOnArrival: route.params.open } : {})}
+              canEdit={access.editProducts}
+              canSetStock={access.writeStock}
+              onOpenProduct={(itemId) => navigation.push('Product', { itemId })}
+              onSetStock={(itemId) => navigation.navigate('SetStock', { itemId })}
+              onDeleted={() => navigation.goBack()}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="Supplier" options={{ title: 'Supplier', headerTitle: '' }}>
+          {({ route, navigation }) => (
+            <OwnerSupplierScreen
+              api={api}
+              supplierId={route.params.supplierId}
+              name={route.params.name}
+              canPay={access.paySuppliers}
+              onDone={() => navigation.goBack()}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="OrderPad" options={{ title: 'Order pad', headerTitle: '' }}>
+          {() => <OrderPadScreen api={api} branchId={branchId} branchName={branchName} userId={user.id} access={pad} />}
+        </Stack.Screen>
+        <Stack.Screen name="Look" options={{ title: 'App look', headerTitle: '' }}>
+          {() => <OwnerLookScreen api={api} baseURL={API_BASE_URL} shopName={tenant.displayName} onSaved={refreshShop} onWearNow={wearLookNow} />}
         </Stack.Screen>
         <Stack.Screen name="Branches" options={{ title: 'Branches', headerTitle: '' }}>
           {() => <OwnerBranchesScreen api={api} currentBranchId={branchId} />}
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
+    </ConfirmProvider>
   );
 }
 
@@ -264,8 +368,17 @@ type Opener = {
   orderFromSuppliers: () => void;
   item: (itemId: string) => void;
   tab: (tab: { customerId: string; name: string; owedCents: number; phone: string | null }) => void;
+  /** Opens the counter's invoices, which sit in More so the bar stays at five places. */
+  invoices: () => void;
+  /** Opens the credit book, which sits in More so the bar stays at five places. */
+  credit: () => void;
   staff: () => void;
   reports: () => void;
+  products: () => void;
+  /** Absent when the person's permissions do not cover the order pad. */
+  orderPad?: () => void;
+  look?: () => void;
+  supplier: (supplier: { supplierId: string; name: string }) => void;
   settings: () => void;
 };
 
@@ -274,30 +387,54 @@ function MainTabs({
   access,
   tabs,
   personName,
+  greetingName,
   roleName,
-  openTab,
+  openPlace,
+  moreBadge,
   onSignOut,
+  onOpenStockRoom,
+  onOpenCounter,
+  onOpenTill,
   open,
 }: {
   shop: Shop;
   access: OwnerAccess;
   tabs: readonly OwnerTab[];
   personName: string;
+  /** The person's own name and nothing else (never the email or a stand-in), for the greeting on Today. */
+  greetingName: string;
   roleName: string;
-  openTab: Go['tab'];
+  openPlace: Go['place'];
+  /** Counter invoices waiting for payment. Shown on More, where the invoices live. */
+  moreBadge?: number;
   onSignOut: () => Promise<boolean>;
+  onOpenStockRoom?: () => void;
+  onOpenCounter?: () => void;
+  onOpenTill?: () => void;
   open: Opener;
 }) {
   const { api, name, host, branchId, branchName, shiftsDisabled } = shop;
   return (
     <Tab.Navigator
+      // Sales still waiting on this phone are said above the tabs, on every one of them, for as long as they wait.
+      tabBar={(props) => (
+        <>
+          <UnsentBar {...(onOpenTill ? { onOpenTill } : {})} />
+          <OwnerTabBar {...props} icons={TAB_ICONS} />
+        </>
+      )}
       screenOptions={({ route }) => ({
         ...screenChrome,
-        tabBarActiveTintColor: MART.fallbackPrimary,
-        tabBarInactiveTintColor: MART.inkQuiet,
-        tabBarStyle: { backgroundColor: MART.paper, borderTopColor: MART.border },
-        tabBarLabelStyle: { ...TYPE.shelf },
-        tabBarIcon: ({ color, size }) => <Ionicons name={TAB_ICONS[route.name]} color={color} size={size} />,
+        // Five places at most, so the labels can be a readable size and follow Dynamic Type again. The old bar held
+        // seven, set them at 10.5pt and disabled scaling; "Invoices" still clipped.
+        ...martTabOptions<OwnerTab>({
+          icons: TAB_ICONS,
+          backgroundColor: MART.paper,
+          borderColor: MART.border,
+          labelSize: 11,
+        })({ route }),
+        // A change of place is a soft horizontal shift, not a hard cut.
+        animation: 'shift',
       })}
     >
       {tabs.includes('Sell') ? (
@@ -305,9 +442,9 @@ function MainTabs({
           {() => (
             <SellScreen
               api={api}
+              shopName={name}
               branchId={branchId}
               canCredit={access.credit}
-              onSold={(words) => Alert.alert('Sale taken', words, [{ text: 'Done' }])}
             />
           )}
         </Tab.Screen>
@@ -318,19 +455,16 @@ function MainTabs({
             <TodayScreen
               api={api}
               shopName={name}
+              personName={greetingName}
               branchId={branchId}
               branchName={branchName}
               shiftsDisabled={shiftsDisabled}
               access={access}
-              onOpenTab={openTab}
+              onOpenTab={openPlace}
               onReceive={open.receive}
+              onOpenSupplier={open.supplier}
             />
           )}
-        </Tab.Screen>
-      ) : null}
-      {tabs.includes('Invoices') ? (
-        <Tab.Screen name="Invoices" options={{ title: TAB_TITLES.Invoices }}>
-          {() => <InvoicesScreen api={api} branchId={branchId} />}
         </Tab.Screen>
       ) : null}
       {tabs.includes('Orders') ? (
@@ -343,12 +477,15 @@ function MainTabs({
           {() => <OwnerStockScreen api={api} branchId={branchId} branchName={branchName} access={access} onOpenItem={open.item} />}
         </Tab.Screen>
       ) : null}
-      {tabs.includes('Credit') ? (
-        <Tab.Screen name="Credit" options={{ title: TAB_TITLES.Credit }}>
-          {() => <OwnerCreditScreen api={api} onOpenTab={open.tab} />}
-        </Tab.Screen>
-      ) : null}
-      <Tab.Screen name="More" options={{ title: TAB_TITLES.More }}>
+      <Tab.Screen
+        name="More"
+        options={{
+          title: TAB_TITLES.More,
+          // Only the invoices waiting for payment are counted. A zero is no badge at all; a large count is capped so it
+          // does not run into the tab's label.
+          ...(moreBadge && moreBadge > 0 ? { tabBarBadge: moreBadge > 9 ? '9+' : moreBadge } : {}),
+        }}
+      >
         {() => (
           <OwnerMoreScreen
             shopName={name}
@@ -361,6 +498,14 @@ function MainTabs({
             onOrderFromSuppliers={open.orderFromSuppliers}
             onOpenStaff={open.staff}
             onOpenReports={open.reports}
+            onOpenProducts={open.products}
+            onOpenInvoices={open.invoices}
+            onOpenCredit={open.credit}
+            {...(open.orderPad ? { onOpenOrderPad: open.orderPad } : {})}
+            {...(open.look ? { onOpenLook: open.look } : {})}
+            {...(onOpenStockRoom ? { onOpenStockRoom } : {})}
+            {...(onOpenCounter ? { onOpenCounter } : {})}
+            {...(onOpenTill ? { onOpenTill } : {})}
             onOpenSettings={open.settings}
             onSignOut={onSignOut}
           />

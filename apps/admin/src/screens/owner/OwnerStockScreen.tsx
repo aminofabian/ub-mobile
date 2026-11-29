@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { formatQty, itemLabel, type ApiClient, type StockItem } from '@kiosk/core';
-import { Message, Notice, Row, Segmented, SkeletonRows } from '../../components/owner-ui';
+import { Message, Notice, Panel, Row, Segmented, SkeletonRows } from '../../components/owner-ui';
 import type { OwnerAccess } from '../../lib/owner-access';
 import { fetchStockCounts, fetchStockList, STOCK_LIST_SIZE } from '../../lib/owner-api';
 import { useLoaded } from '../../lib/use-loaded';
-import { GUTTER, MART, SPACE } from '../../theme/mart';
-import { MartText } from '../../theme/mart-ui';
+import { GUTTER, MART, RADIUS, SPACE, tint } from '../../theme/mart';
+import { Appear, MartText } from '../../theme/mart-ui';
 
 const REFRESH_MS = 60_000;
 
@@ -38,8 +39,8 @@ export function OwnerStockScreen({ api, branchId, branchName, access, onOpenItem
 
   const known = counts.loaded.state === 'ok' ? counts.loaded.value : null;
   const options = [
-    { key: 'out', label: known ? `Out · ${known.out}` : 'Out' },
-    { key: 'low', label: known ? `Running low · ${known.low}` : 'Running low' },
+    { key: 'out', label: 'Out of stock' },
+    { key: 'low', label: 'Running low' },
   ] as const;
 
   const shown = list.loaded.state === 'ok' ? list.loaded.value : null;
@@ -49,13 +50,42 @@ export function OwnerStockScreen({ api, branchId, branchName, access, onOpenItem
   };
 
   const header = (
-    <View style={{ gap: SPACE.md }}>
-      <MartText variant="meta" color={MART.inkQuiet}>
-        {branchName ? `At ${branchName}` : 'At this branch'}
-      </MartText>
+    <Appear delay={0} style={{ gap: SPACE.md }}>
+      <Panel style={styles.health}>
+        <View style={styles.healthHead}>
+          <View style={{ flex: 1, gap: SPACE.xxs }}>
+            <MartText variant="label">Stock health</MartText>
+            <MartText variant="meta" color={MART.inkQuiet}>
+              {branchName ? `At ${branchName}` : 'At this branch'}
+            </MartText>
+          </View>
+          <View style={[styles.healthMark, { backgroundColor: tint(MART.fallbackPrimary, 0.12) }]}>
+            <Ionicons name="cube-outline" size={20} color={MART.fallbackPrimary} />
+          </View>
+        </View>
+        <View style={styles.counts}>
+          <View style={styles.count} accessible accessibilityLabel={known ? `${known.out} out of stock` : 'Out of stock count not known'}>
+            <MartText variant="display" color={known && known.out > 0 ? MART.danger : MART.ink}>
+              {known ? String(known.out) : '—'}
+            </MartText>
+            <MartText variant="meta" color={MART.inkMuted}>
+              out of stock
+            </MartText>
+          </View>
+          <View style={styles.countRule} />
+          <View style={styles.count} accessible accessibilityLabel={known ? `${known.low} running low` : 'Running low count not known'}>
+            <MartText variant="display" color={known && known.low > 0 ? MART.warning : MART.ink}>
+              {known ? String(known.low) : '—'}
+            </MartText>
+            <MartText variant="meta" color={MART.inkMuted}>
+              running low
+            </MartText>
+          </View>
+        </View>
+      </Panel>
       <Segmented options={options} value={which} onChange={setWhich} />
       {list.loaded.state === 'ok' && list.loaded.stale ? <Notice tone="warn">Could not refresh. This is the last list read.</Notice> : null}
-    </View>
+    </Appear>
   );
 
   const footer = (
@@ -112,19 +142,21 @@ export function OwnerStockScreen({ api, branchId, branchName, access, onOpenItem
         />
       }
       ItemSeparatorComponent={() => <View style={{ height: SPACE.md }} />}
-      renderItem={({ item }) => (
-        <Row
-          icon={which === 'out' ? 'alert-circle-outline' : 'pricetag-outline'}
-          title={itemLabel(item)}
-          subtitle={item.sku ? `Code ${item.sku}` : null}
-          right={
-            <MartText variant="price" color={which === 'out' ? MART.danger : MART.ink}>
-              {onHandWords(item)}
-            </MartText>
-          }
-          accessibilityLabel={`${itemLabel(item)}, ${item.onHandUnits === null ? 'quantity not known' : `${onHandWords(item)} on hand`}${item.sku ? `, code ${item.sku}` : ''}`}
-          {...(access.writeStock ? { onPress: () => onOpenItem(item.id) } : {})}
-        />
+      renderItem={({ item, index }) => (
+        <Appear delay={Math.min(index, 6) * 28}>
+          <Row compact
+            icon={which === 'out' ? 'alert-circle-outline' : 'pricetag-outline'}
+            title={itemLabel(item)}
+            subtitle={item.sku ? `Code ${item.sku}` : null}
+            right={
+              <MartText variant="price" color={which === 'out' ? MART.danger : MART.ink}>
+                {onHandWords(item)}
+              </MartText>
+            }
+            accessibilityLabel={`${itemLabel(item)}, ${item.onHandUnits === null ? 'quantity not known' : `${onHandWords(item)} on hand`}${item.sku ? `, code ${item.sku}` : ''}`}
+            {...(access.writeStock ? { onPress: () => onOpenItem(item.id) } : {})}
+          />
+        </Appear>
       )}
     />
   );
@@ -143,4 +175,16 @@ const styles = StyleSheet.create({
     padding: GUTTER,
     paddingBottom: SPACE.xxxl,
   },
+  health: { gap: SPACE.md },
+  healthHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  healthMark: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  counts: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg },
+  count: { flex: 1, gap: 2 },
+  countRule: { width: 1, alignSelf: 'stretch', backgroundColor: MART.border },
 });

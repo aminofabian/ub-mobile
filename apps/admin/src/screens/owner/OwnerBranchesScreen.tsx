@@ -5,6 +5,7 @@ import { Message, Panel, ScreenHeader, SkeletonRows } from '../../components/own
 import { useLoaded } from '../../lib/use-loaded';
 import { GUTTER, MART, RADIUS, SPACE, tint, zoneFor } from '../../theme/mart';
 import { Appear, MartText } from '../../theme/mart-ui';
+import { brandSheet } from '@kiosk/ui';
 
 const REFRESH_MS = 300_000;
 
@@ -113,7 +114,7 @@ export function OwnerBranchesScreen({ api, currentBranchId }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   padded: { paddingHorizontal: GUTTER, paddingTop: GUTTER },
   content: { padding: GUTTER, paddingBottom: SPACE.xxxl },
@@ -121,7 +122,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.sm,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     backgroundColor: tint(MART.fallbackPrimary, 0.1),
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
@@ -133,4 +134,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hereTag: { paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xxs, borderRadius: RADIUS.pill },
-});
+}));

@@ -82,6 +82,20 @@ test('a role that does not fit the app is told so, with the apps that do fit', a
   assert.deepEqual(await enterApp(ask({ user: nobody }).questions), { name: 'wrong_app', user: nobody, fits: [] });
 });
 
+test('a build that carries a second app lets in someone who fits only that one, and still turns away the rest', async () => {
+  const stockManager = person({ role: { key: 'stock_manager', name: 'Stock manager' }, permissions: ['inventory.read', 'stocktake.run'] });
+  const let_in = await enterApp(ask({ app: 'admin', alsoFits: ['stock'], user: stockManager }).questions);
+  assert.equal(let_in.name, 'ready');
+
+  // A cashier fits neither the Admin screens nor the Stock ones this build carries.
+  const cashier = person();
+  const turned_away = await enterApp(ask({ app: 'admin', alsoFits: ['stock'], user: cashier }).questions);
+  assert.deepEqual(turned_away, { name: 'wrong_app', user: cashier, fits: ['cashier'] });
+
+  // With nothing else carried, the rule is the old one.
+  assert.equal((await enterApp(ask({ app: 'admin', user: stockManager }).questions)).name, 'wrong_app');
+});
+
 test("the gate follows the app that is asking, not the person's role name", async () => {
   const seller = person({ role: { key: 'till_lead', name: 'Till lead' }, permissions: ['sales.sell'] });
   const apps: StaffApp[] = ['cashier', 'grocery', 'stock', 'admin'];
@@ -258,4 +272,28 @@ test('the till check, the branch name and the shifts lookup are given less time 
     { name: 'ready', user: person(), branchId: 'b-1', branchName: null, shiftsDisabled: false },
     'the person is let in: no answer is not "removed", has no name, and is not "off"'
   );
+});
+
+test('in a build that carries the till beside other jobs, only the people who use the till are asked about it', async () => {
+  const asked: string[] = [];
+  const till = {
+    checkTill: async (): Promise<TillCheck> => {
+      asked.push('till');
+      return 'removed';
+    },
+    askTillAccess: async () => {
+      asked.push('access');
+    },
+    usesTill: (user: StaffUser) => user.permissions.includes('sales.sell'),
+  };
+  // The owner is not here to sell: the phone having been removed as a till must not keep them out.
+  const owner = person({ role: { key: 'owner', name: 'Owner' }, permissions: ['finance.reports.read'] });
+  const in_ = await enterApp(ask({ app: 'admin', alsoFits: ['cashier'], user: owner, ...till }).questions);
+  assert.equal(in_.name, 'ready');
+  assert.deepEqual(asked, []);
+
+  // The cashier is: the same answer stops them, as it does in the Cashier app.
+  const out = await enterApp(ask({ app: 'admin', alsoFits: ['cashier'], user: person(), ...till }).questions);
+  assert.equal(out.name, 'removed');
+  assert.ok(asked.includes('till'));
 });

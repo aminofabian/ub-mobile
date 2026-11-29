@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
-import { Button, Card, Text, theme } from '@kiosk/ui';
+import { Button, Card, Text, theme, brandSheet, ListSkeleton } from '@kiosk/ui';
 import { TextInput } from 'react-native';
 import { generateIdempotencyKey, isApiError, type ApiClient } from '@kiosk/core';
 import {
@@ -365,9 +364,7 @@ export function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bot
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-      </View>
+      <ListSkeleton />
     );
   }
 
@@ -585,7 +582,7 @@ export function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bot
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   header: { padding: 16, paddingBottom: 4, flexDirection: 'row', alignItems: 'center' },
@@ -702,4 +699,4 @@ const styles = StyleSheet.create({
   },
   confirmBarLabel: { color: 'rgba(255,255,255,0.8)' },
   confirmBarTotal: { color: '#ffffff', fontWeight: '700' },
-});
+}));

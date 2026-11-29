@@ -33,6 +33,7 @@ import {
 import { usePosStore } from '../store/pos-store';
 import { reachSink } from '../store/reach-store';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'NewProduct'> & {
   api: ApiClient;
@@ -414,7 +415,7 @@ function Secondary({ label, onPress, disabled }: { label: string; onPress: () =>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   content: { padding: GUTTER, paddingBottom: SPACE.xxxl, gap: SPACE.lg },
   denied: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: GUTTER, gap: SPACE.sm, backgroundColor: MART.paper },
@@ -488,4 +489,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dim: { opacity: 0.55 },
-});
+}));

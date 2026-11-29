@@ -11,7 +11,8 @@ import {
   type ViewProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { MART, MOTION, onFill, RADIUS, SPACE, TILE, tint, TYPE, zoneFor } from './mart';
+import { moneyParts, moneyPartsFromText, moneyWords } from '../lib/money-parts';
+import { FONT, MART, MOTION, onFill, RADIUS, SPACE, TILE, tint, TYPE, WEIGHT, zoneFor } from './mart';
 
 /**
  * The mart look: a warm paper ground, white tiles lifted by a soft shadow, the Poppins type scale.
@@ -67,6 +68,41 @@ export function MartText({
 }: TextProps & { variant?: TypeScale; color?: string }) {
   return <Text {...rest} style={[TYPE[variant], { color }, style]} />;
 }
+
+/**
+ * An amount of money, set so the number is what is read: "KES" small and quiet, the shillings at full weight, and cents
+ * only when there are some (see `moneyParts`). Give it `cents`, or `text` for an amount that is already written out;
+ * text that is not an amount is drawn as it is, so a dash or a count can pass through the same place.
+ */
+export function Money({
+  cents,
+  text,
+  variant = 'price',
+  color = MART.ink,
+  style,
+  ...rest
+}: Omit<TextProps, 'children'> & { cents?: number; text?: string; variant?: TypeScale; color?: string }) {
+  const parts = cents !== undefined ? moneyParts(cents) : text !== undefined ? moneyPartsFromText(text) : null;
+  if (!parts) {
+    return (
+      <Text {...rest} style={[TYPE[variant], { color }, style]}>
+        {text ?? ''}
+      </Text>
+    );
+  }
+  const size = TYPE[variant].fontSize;
+  return (
+    <Text accessibilityLabel={moneyWords(parts)} {...rest} style={[TYPE[variant], MONEY_FIGURES, { color }, style]}>
+      <Text style={{ fontSize: Math.max(10, Math.round(size * 0.62)), fontFamily: FONT.medium, fontWeight: WEIGHT.medium, letterSpacing: 0.4, opacity: 0.62 }}>{parts.unit} </Text>
+      {parts.sign}
+      {parts.whole}
+      {parts.cents ? <Text style={{ fontSize: Math.max(10, Math.round(size * 0.72)), opacity: 0.7 }}>{parts.cents}</Text> : null}
+    </Text>
+  );
+}
+
+/** Figures of equal width, so a column of amounts lines up digit under digit. */
+const MONEY_FIGURES = { fontVariant: ['tabular-nums'] as ('tabular-nums')[] };
 
 /** The screen's cream ground. */
 export function Screen({ style, ...rest }: ViewProps) {

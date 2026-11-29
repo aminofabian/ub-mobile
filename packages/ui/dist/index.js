@@ -26,12 +26,20 @@ __export(index_exports, {
   Chip: () => Chip,
   FONT: () => FONT,
   Field: () => Field,
+  KIOSK_BRAND: () => KIOSK_BRAND,
+  ListSkeleton: () => ListSkeleton,
   Row: () => Row,
   Text: () => Text2,
   WEIGHT: () => WEIGHT,
+  brandFromLook: () => brandFromLook,
+  brandSheet: () => brandSheet,
   resetUiFont: () => resetUiFont,
   setUiFont: () => setUiFont,
-  theme: () => theme
+  shade: () => shade,
+  shopBrand: () => shopBrand,
+  shopBrandVersion: () => shopBrandVersion,
+  theme: () => theme,
+  wearShopBrand: () => wearShopBrand
 });
 module.exports = __toCommonJS(index_exports);
 
@@ -39,12 +47,76 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var import_react_native2 = require("react-native");
 
+// src/brand.ts
+var KIOSK_BRAND = { primary: "#014b10", primaryDeep: "#01380c", accent: "#014b10" };
+var GROUND = "#f7f6f0";
+var worn = KIOSK_BRAND;
+var version = 0;
+var HEX = /^#[0-9a-f]{6}$/i;
+function channels(hex) {
+  return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+}
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map((value) => {
+    const part = value / 255;
+    return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+function shade(hex, toward, amount) {
+  return `#${channels(hex).map((value) => Math.round(value + (toward - value) * amount).toString(16).padStart(2, "0")).join("")}`;
+}
+function brandFromLook(look) {
+  const primary = typeof look?.primaryColor === "string" && HEX.test(look.primaryColor.trim()) ? look.primaryColor.trim().toLowerCase() : null;
+  if (!primary || contrast(primary, GROUND) < 3) return KIOSK_BRAND;
+  const accent = typeof look?.accentColor === "string" && HEX.test(look.accentColor.trim()) ? look.accentColor.trim().toLowerCase() : primary;
+  return { primary, primaryDeep: shade(primary, 0, 0.25), accent: contrast(accent, GROUND) < 1.5 ? primary : accent };
+}
+function shopBrand() {
+  return worn;
+}
+function shopBrandVersion() {
+  return version;
+}
+function wearShopBrand(brand) {
+  const next = brand ?? KIOSK_BRAND;
+  if (next.primary === worn.primary && next.primaryDeep === worn.primaryDeep && next.accent === worn.accent) return false;
+  worn = next;
+  version += 1;
+  return true;
+}
+function brandSheet(build) {
+  let built = null;
+  let builtFor = -1;
+  const current = () => {
+    if (built === null || builtFor !== version) {
+      built = build();
+      builtFor = version;
+    }
+    return built;
+  };
+  const sheet = {};
+  for (const key of Object.keys(current())) {
+    Object.defineProperty(sheet, key, { enumerable: true, get: () => current()[key] });
+  }
+  return sheet;
+}
+
 // src/theme.ts
 var theme = {
   colors: {
-    // Amber is the accent only (the primary button, active states), not a fill background.
-    primary: "#F08A24",
-    primaryDark: "#D97515",
+    // The green is the accent only (the primary button, active states), not a fill background.
+    // Read from the shop being worked in (see `brand.ts`): a shop's own colour once it is open, the Kiosk green before.
+    get primary() {
+      return shopBrand().primary;
+    },
+    get primaryDark() {
+      return shopBrand().primaryDeep;
+    },
     /** The ground of every screen: the counter's warm cream. */
     background: "#FBF7F1",
     /** Cards and fields: pure white, set apart by a hairline, not a shadow. */
@@ -82,11 +154,11 @@ var theme = {
 var import_react_native = require("react-native");
 var SYSTEM_FACE = import_react_native.Platform.select({ ios: "System", android: "sans-serif", default: "System" });
 var FONT = {
-  regular: "DMSans_400Regular",
-  medium: "DMSans_500Medium",
-  semibold: "DMSans_600SemiBold",
-  bold: "DMSans_700Bold",
-  black: "DMSans_700Bold"
+  regular: "PlusJakartaSans_400Regular",
+  medium: "PlusJakartaSans_500Medium",
+  semibold: "PlusJakartaSans_600SemiBold",
+  bold: "PlusJakartaSans_700Bold",
+  black: "PlusJakartaSans_800ExtraBold"
 };
 function setUiFont(family) {
   FONT.regular = family.regular;
@@ -301,7 +373,7 @@ function Field({ label, error, hint, style, onFocus, onBlur, ...input }) {
     error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text2, { variant: "caption", style: styles5.error, children: error }) : hint ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text2, { variant: "muted", children: hint }) : null
   ] });
 }
-var styles5 = import_react_native6.StyleSheet.create({
+var styles5 = brandSheet(() => import_react_native6.StyleSheet.create({
   wrap: { marginBottom: theme.spacing.sm },
   label: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium, marginBottom: theme.spacing.xs },
   input: {
@@ -327,7 +399,7 @@ var styles5 = import_react_native6.StyleSheet.create({
   },
   inputError: { borderColor: theme.colors.danger },
   error: { color: theme.colors.danger, marginTop: theme.spacing.xs }
-});
+}));
 
 // src/components/Row.tsx
 var import_react_native7 = require("react-native");
@@ -388,7 +460,7 @@ function Chip({ label, selected = false, onPress, disabled, style }) {
     }
   );
 }
-var styles7 = import_react_native8.StyleSheet.create({
+var styles7 = brandSheet(() => import_react_native8.StyleSheet.create({
   chip: {
     minHeight: 40,
     justifyContent: "center",
@@ -404,6 +476,58 @@ var styles7 = import_react_native8.StyleSheet.create({
   disabled: { opacity: 0.5 },
   label: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium },
   labelSelected: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium, color: "#fffdf6" }
+}));
+
+// src/components/Skeleton.tsx
+var import_react3 = require("react");
+var import_react_native9 = require("react-native");
+var import_jsx_runtime8 = require("react/jsx-runtime");
+function ListSkeleton({ rows = 5, leading = true, style }) {
+  const pulse = (0, import_react3.useRef)(new import_react_native9.Animated.Value(0.55)).current;
+  (0, import_react3.useEffect)(() => {
+    let live = true;
+    let loop = null;
+    void import_react_native9.AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then((reduced) => {
+      if (!live || reduced) return;
+      loop = import_react_native9.Animated.loop(
+        import_react_native9.Animated.sequence([
+          import_react_native9.Animated.timing(pulse, { toValue: 1, duration: 700, easing: import_react_native9.Easing.bezier(0.77, 0, 0.175, 1), useNativeDriver: true }),
+          import_react_native9.Animated.timing(pulse, { toValue: 0.55, duration: 700, easing: import_react_native9.Easing.bezier(0.77, 0, 0.175, 1), useNativeDriver: true })
+        ])
+      );
+      loop.start();
+    });
+    return () => {
+      live = false;
+      loop?.stop();
+    };
+  }, [pulse]);
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_react_native9.Animated.View, { style: [styles8.list, { opacity: pulse }, style], accessible: true, accessibilityRole: "progressbar", accessibilityLabel: "Loading", importantForAccessibility: "yes", children: Array.from({ length: rows }).map((_, index) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react_native9.View, { style: styles8.row, importantForAccessibility: "no-hide-descendants", children: [
+    leading ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_react_native9.View, { style: styles8.square }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react_native9.View, { style: styles8.lines, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_react_native9.View, { style: [styles8.line, { width: `${72 - index % 3 * 14}%` }] }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_react_native9.View, { style: [styles8.line, styles8.lineShort, { width: `${44 - index % 2 * 10}%` }] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_react_native9.View, { style: styles8.tail })
+  ] }, index)) });
+}
+var styles8 = import_react_native9.StyleSheet.create({
+  list: { alignSelf: "stretch", padding: theme.spacing.md, gap: theme.spacing.sm },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing.md,
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border
+  },
+  square: { width: 40, height: 40, borderRadius: theme.borderRadius.sm, backgroundColor: theme.colors.surfaceSunken },
+  lines: { flex: 1, gap: 8 },
+  line: { height: 12, borderRadius: 6, backgroundColor: theme.colors.surfaceSunken },
+  lineShort: { height: 10 },
+  tail: { width: 48, height: 14, borderRadius: 7, backgroundColor: theme.colors.surfaceSunken }
 });
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
@@ -413,10 +537,18 @@ var styles7 = import_react_native8.StyleSheet.create({
   Chip,
   FONT,
   Field,
+  KIOSK_BRAND,
+  ListSkeleton,
   Row,
   Text,
   WEIGHT,
+  brandFromLook,
+  brandSheet,
   resetUiFont,
   setUiFont,
-  theme
+  shade,
+  shopBrand,
+  shopBrandVersion,
+  theme,
+  wearShopBrand
 });

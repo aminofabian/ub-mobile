@@ -11,6 +11,7 @@ import { MilestonePill, MilestoneProgress } from '../components/Recognition';
 import { DenominationSheet } from '../components/DenominationSheet';
 import { closeShift, fetchCurrentShift, fetchLastClosed, logDrawerOpen, openShift } from '../api/pos-api';
 import { formatMoney, toCents } from '../lib/money';
+import { padAtTill } from '@kiosk/orders';
 import { mayDrawout, mayManageCredit } from '../lib/shop-flags';
 import { DrawoutSheet } from '../components/DrawoutSheet';
 import type { TillPerson } from '../lib/till-person';
@@ -41,6 +42,7 @@ import { reachSink, useReach } from '../store/reach-store';
 import { useUnsentSales } from '../hooks/useUnsentSales';
 import { feel } from '../lib/feel';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = {
   navigation: NativeStackScreenProps<CashierStackParamList>['navigation'];
@@ -55,6 +57,8 @@ type Props = {
   /** Who is signed in: what the shop lets them do (gates the credit book, etc.). */
   person: TillPerson;
   onLogout: () => void;
+  /** A way back to the screens the till was opened from. Absent in the Cashier app itself. */
+  leave?: { label: string; go: () => void };
 };
 
 /** What the till knows about the shift. "unknown" is a failed check, which is not the same as no shift. */
@@ -86,7 +90,7 @@ function Note({ children, tone = 'quiet' }: { children: React.ReactNode; tone?: 
   );
 }
 
-export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, shiftsDisabled, setupContext, person, onLogout }: Props) {
+export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, shiftsDisabled, setupContext, person, onLogout, leave }: Props) {
   const insets = useSafeAreaInsets();
   const canManageCredit = mayManageCredit(person.permissions);
   const [openingDrawer, setOpeningDrawer] = useState(false);
@@ -671,10 +675,14 @@ export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, s
           title={unsent.total > 0 ? `Unsent sales (${unsent.total})` : 'Unsent sales'}
           onPress={() => navigation.navigate('Conflicts')}
         />
+        {padAtTill(person.permissions, flags) ? (
+          <CashierRow icon="clipboard-outline" title="Order pad" onPress={() => navigation.navigate('OrderPad')} />
+        ) : null}
         <CashierRow icon="print-outline" title="Receipt printer" onPress={() => navigation.navigate('PrinterSettings')} />
         {shiftsDisabled ? null : (
           <CashierRow icon="refresh" title="Refresh" onPress={() => void refreshShift()} disabled={busy} />
         )}
+        {leave ? <CashierRow icon="arrow-back-outline" title={leave.label} onPress={leave.go} /> : null}
         <CashierRow icon="log-out-outline" title="Sign out" tone="danger" onPress={onLogout} />
       </View>
 
@@ -702,7 +710,7 @@ export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, s
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   container: {
     padding: GUTTER,
     backgroundColor: MART.paper,
@@ -785,4 +793,4 @@ const styles = StyleSheet.create({
   action: {
     marginTop: SPACE.xs,
   },
-});
+}));

@@ -98,9 +98,14 @@ export async function fetchRecentSales(api: ApiClient, limit = 8): Promise<Recen
 
 export type SalesHour = { hour: number; revenueCents: number | null; saleCount: number | null };
 
-/** Today's revenue by hour (`GET /api/v1/sales/intelligence/sales-by-hour`). */
-export async function fetchSalesByHour(api: ApiClient): Promise<SalesHour[] | null> {
-  const day = isoToday();
+/** A day `count` days before today, as YYYY-MM-DD, by the phone's own calendar (as `isoToday` is). */
+export function isoDaysAgo(count: number, from: Date = new Date()): string {
+  const then = new Date(from.getFullYear(), from.getMonth(), from.getDate() - count);
+  return `${then.getFullYear()}-${String(then.getMonth() + 1).padStart(2, '0')}-${String(then.getDate()).padStart(2, '0')}`;
+}
+
+/** One day's revenue by hour (`GET /api/v1/sales/intelligence/sales-by-hour`). Today, unless another day is named. */
+export async function fetchSalesByHour(api: ApiClient, day: string = isoToday()): Promise<SalesHour[] | null> {
   const raw = await api.get<unknown>(`/api/v1/sales/intelligence/sales-by-hour?from=${day}&to=${day}`);
   const rows = asArray(raw)
     .map((r): SalesHour | null => {

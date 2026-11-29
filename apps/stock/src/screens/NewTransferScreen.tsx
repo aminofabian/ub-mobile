@@ -8,6 +8,7 @@ import { createTransfer, fetchBranchList } from '../api/stock-api';
 import { useStockSession } from '../lib/session';
 import { destinations, MAX_TRANSFER_LINES, overdrawn, planProblemWords, planTransfer, type BranchChoice } from '../lib/transfers';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'NewTransfer'>;
 
@@ -313,7 +314,7 @@ function Line({ words, tone = 'danger' }: { words: string; tone?: 'danger' | 'wa
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   body: { padding: GUTTER, gap: SPACE.sm, paddingBottom: 96, backgroundColor: MART.paper },
   pad: { padding: GUTTER },
@@ -347,4 +348,4 @@ const styles = StyleSheet.create({
   },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: RADIUS.md },
   pressed: { opacity: 0.85 },
-});
+}));

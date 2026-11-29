@@ -1,14 +1,15 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readFailureWords } from '@kiosk/core';
-import { GUTTER, MART, MartButton, RADIUS, SPACE, tint, MartText, onFill } from '@kiosk/staff';
+import { GUTTER, MART, MartButton, RADIUS, SPACE, TicketCard, TicketTag, tint, MartText, onFill } from '@kiosk/staff';
 import { cancelCycle, fetchCycleHome, openNextBatch, startCycle } from '../api/count-cycle-api';
 import { cycleProgress, dayMarks, todayPrompt, batchPostingWords, cycleIsActive, cycleIsCompleted, type CountCycle, type CycleHome } from '../lib/count-cycle';
 import { useStockSession } from '../lib/session';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'FullCount'>;
 
@@ -147,9 +148,7 @@ export function FullCountScreen({ navigation }: Props) {
 
   if (phase.name === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={MART.fallbackPrimary} />
-      </View>
+      <ListSkeleton />
     );
   }
 
@@ -187,13 +186,14 @@ export function FullCountScreen({ navigation }: Props) {
             </MartText>
           </Pressable>
         ) : null}
-        <View style={styles.card}>
-          <MartText variant="title">Count the shop in batches</MartText>
-          <MartText variant="body" color={MART.inkMuted}>
-            {home.catalogSize === 0
+        <TicketCard
+          title="Count the shop in batches"
+          subtitle={
+            home.catalogSize === 0
               ? 'There are no stocked products to count yet.'
-              : `${home.catalogSize} ${home.catalogSize === 1 ? 'item' : 'items'}${branchName ? ` at ${branchName}` : ''}. Each batch is one day's work.`}
-          </MartText>
+              : `${home.catalogSize} ${home.catalogSize === 1 ? 'item' : 'items'}${branchName ? ` at ${branchName}` : ''}. Each batch is one day's work.`
+          }
+        >
           <MartText variant="meta" color={MART.inkQuiet}>
             How many items in a batch
           </MartText>
@@ -227,7 +227,7 @@ export function FullCountScreen({ navigation }: Props) {
               Ask a manager to start a full count.
             </MartText>
           ) : null}
-        </View>
+        </TicketCard>
       </ScrollView>
     );
   }
@@ -257,24 +257,11 @@ export function FullCountScreen({ navigation }: Props) {
           </MartText>
         </View>
       ) : null}
-      <View style={styles.card}>
-        <View style={styles.overviewHead}>
-          <View style={{ flex: 1 }}>
-            <MartText variant="title">
-              {completed ? 'Full count finished' : `${cycle.countedItems} of ${cycle.totalItems} counted`}
-            </MartText>
-            {branchName ? (
-              <MartText variant="meta" color={MART.inkQuiet}>
-                {branchName}
-              </MartText>
-            ) : null}
-          </View>
-          <View style={[styles.pct, { backgroundColor: tint(MART.fallbackPrimary, 0.12) }]}>
-            <MartText variant="label" color={MART.fallbackPrimary}>
-              {Math.round(progress * 100)}%
-            </MartText>
-          </View>
-        </View>
+      <TicketCard
+        title={completed ? 'Full count finished' : `${cycle.countedItems} of ${cycle.totalItems} counted`}
+        subtitle={branchName}
+        right={<TicketTag label={`${Math.round(progress * 100)}%`} />}
+      >
         <Bar value={progress} />
         <View style={styles.statRow}>
           <Stat label="Remaining" value={String(cycle.remainingItems)} />
@@ -289,10 +276,10 @@ export function FullCountScreen({ navigation }: Props) {
             On track to finish by {cycle.projectedFinishDate}.
           </MartText>
         ) : null}
-      </View>
+      </TicketCard>
 
       {marks.length > 0 ? (
-        <View style={styles.card}>
+        <TicketCard title="Count calendar" subtitle="The days the batches fall on">
           <View style={styles.legend}>
             <Legend swatch={MART.success} label="Done" />
             <Legend swatch={MART.fallbackPrimary} label="Today" />
@@ -312,23 +299,20 @@ export function FullCountScreen({ navigation }: Props) {
               />
             ))}
           </View>
-        </View>
+        </TicketCard>
       ) : null}
 
       {awaiting > 0 ? (
-        <View style={styles.card}>
-          <MartText variant="heading">Waiting to post</MartText>
+        <TicketCard title="Waiting to post">
           <MartText variant="meta" color={MART.inkQuiet}>
             {awaiting} counted {awaiting === 1 ? 'line is' : 'lines are'} ready for a manager to post to stock.
           </MartText>
-        </View>
+        </TicketCard>
       ) : null}
 
       {cycle.batches.length > 0 ? (
-        <View style={styles.card}>
-          <MartText variant="heading" style={{ marginBottom: SPACE.sm }}>
-            Batches
-          </MartText>
+        <TicketCard title="Batches" subtitle={`${cycle.batches.length} ${cycle.batches.length === 1 ? 'batch' : 'batches'} in this count`}>
+          <View style={{ gap: SPACE.sm }}>
           {cycle.batches.map((b, i) => {
             const words = batchPostingWords(b);
             const waiting = b.awaitingApplyCount > 0;
@@ -353,7 +337,8 @@ export function FullCountScreen({ navigation }: Props) {
               </Pressable>
             );
           })}
-        </View>
+          </View>
+        </TicketCard>
       ) : null}
 
       {mayClose && completed ? (
@@ -385,7 +370,7 @@ function Legend({ swatch, label }: { swatch: string; label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   content: { padding: GUTTER, paddingBottom: SPACE.xxxl, gap: SPACE.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper },
@@ -472,4 +457,4 @@ const styles = StyleSheet.create({
     backgroundColor: tint(MART.fallbackPrimary, 0.12),
   },
   backLink: { minHeight: 44, justifyContent: 'center' },
-});
+}));

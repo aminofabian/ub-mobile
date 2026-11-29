@@ -14,6 +14,7 @@ import {
 } from '../api/credit-api';
 import { normalizeKenyanPhone } from '../lib/phone';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'CreditTabs'> & {
   api: ApiClient;
@@ -130,9 +131,7 @@ export function CreditTabsScreen({ api }: Props) {
         }
         ListEmptyComponent={
           tabs === null ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={MART.fallbackPrimary} />
-            </View>
+            <ListSkeleton />
           ) : (
             <View style={styles.center}>
               <View style={styles.emptyIcon}>
@@ -475,7 +474,7 @@ function RepaymentSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper, padding: GUTTER, gap: SPACE.md },
   totalCard: {
     padding: SPACE.lg,
@@ -629,4 +628,4 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: MART.fallbackPrimary },
   btnOff: { opacity: 0.45 },
   pressed: { opacity: 0.8 },
-});
+}));

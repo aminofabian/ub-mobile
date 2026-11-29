@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Easing, Platform, StyleSheet, type TextStyle } from 'react-native';
 import type { TenantContext } from '@kiosk/core';
 import { resolveBrandColors } from './brand-colors';
-import { setUiFont } from '@kiosk/ui';
+import { brandFromLook, KIOSK_BRAND, setUiFont, shopBrand, type ShopBrand } from '@kiosk/ui';
 
 /**
  * The shop as a guide map. Cream is the water every screen floats on, the shop's own colour is the land,
@@ -23,11 +23,21 @@ export const MART = {
   border: '#e8e6db',
   /** Outlined capsules and fields at rest. */
   borderStrong: '#d4d1c4',
-  /** The accent that leads: the counter's amber, so the till and the shop floor read as one product. */
-  fallbackPrimary: '#F08A24',
-  /** A deeper amber for pressed states and text on the wash. */
-  fallbackPrimaryLift: '#D97515',
-  fallbackAccent: '#e8650e',
+  /**
+   * The accent that leads. The shop's own main colour once a shop is open, and the Kiosk green before that or when the
+   * shop has chosen none (see `@kiosk/ui` `brand.ts`). The name is from when it was only ever the fallback.
+   */
+  get fallbackPrimary(): string {
+    return shopBrand().primary;
+  },
+  /** A deeper shade of the accent, for pressed states and text on a wash of it. */
+  get fallbackPrimaryLift(): string {
+    return shopBrand().primaryDeep;
+  },
+  /** The shop's second colour, for highlights. The same as the accent when the shop has not chosen one. */
+  get fallbackAccent(): string {
+    return shopBrand().accent;
+  },
   gold: '#f2c438',
   danger: '#b42318',
   dangerSurface: '#fee4e2',
@@ -101,19 +111,16 @@ const SYSTEM_FACE = Platform.select({ ios: 'System', android: 'sans-serif', defa
  * prop drilling, and an app that never calls the setter keeps the system face it always had.
  */
 /**
- * The UI voice. DM Sans while the Sande More files are the unlicensed demo build (it watermarks every heading); the four
- * `SandeMore_*` families stay loaded in the shell, so switching back is this table alone.
- */
-/**
- * The UI voice: **Sande More**, as asked. Note the files supplied are the DEMO cut, which prints a small "DEMO" glyph
- * after each heading — the licensed build replaces them file for file, with no code change.
+ * The UI voice: Plus Jakarta Sans, a face the apps may ship (SIL Open Font License) and already load in the shell. It
+ * replaced the demo cut of Sande More, which printed its maker's mark on every full stop. The `SandeMore_*` files are
+ * still loaded, so a licensed build could be switched back in this table alone.
  */
 export const FONT = {
-  regular: 'SandeMore_400Regular',
-  medium: 'SandeMore_500Medium',
-  semibold: 'SandeMore_500Medium',
-  bold: 'SandeMore_700Bold',
-  black: 'SandeMore_800ExtraBold',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  black: 'PlusJakartaSans_800ExtraBold',
 };
 
 /** Families as they are registered by the shell's `useFonts`. */
@@ -379,6 +386,22 @@ function bakedBrand(): {
   return { whiteLabel: Boolean(extra?.isWhiteLabel), baked: extra?.themeColors ?? null };
 }
 
+/**
+ * The colours the staff screens wear for a shop: its saved look, or the colours baked into a white-label build, with
+ * the Kiosk green for a shop that chose nothing or chose a colour the screens cannot be read in.
+ */
+export function staffBrandFor(tenant: TenantContext | null | undefined): ShopBrand {
+  if (!tenant) return KIOSK_BRAND;
+  const branding = tenant.branding ?? {};
+  const colors = resolveBrandColors({
+    ...bakedBrand(),
+    cms: { primaryColor: branding.primaryColor, accentColor: branding.accentColor },
+    // An unset colour stays unset here, so `brandFromLook` can tell "none chosen" from "chose the Kiosk green".
+    fallback: { primary: '', accent: '' },
+  });
+  return brandFromLook({ primaryColor: colors.primary, accentColor: colors.accent });
+}
+
 export function martFromTenant(
   tenant: TenantContext,
   extras?: { announcement?: string | null; businessName?: string | null }
@@ -387,7 +410,7 @@ export function martFromTenant(
   const colors = resolveBrandColors({
     ...bakedBrand(),
     cms: { primaryColor: branding.primaryColor, accentColor: branding.accentColor },
-    fallback: { primary: MART.fallbackPrimary, accent: MART.fallbackAccent },
+    fallback: { primary: KIOSK_BRAND.primary, accent: KIOSK_BRAND.accent },
   });
   const banners = Array.isArray(branding.heroBannerUrls)
     ? branding.heroBannerUrls.filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url))

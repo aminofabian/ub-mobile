@@ -13,6 +13,7 @@ import {
 } from '../api/pos-api';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
 import { supplierNameOrLink } from '../lib/supplier-words';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'SupplyEntry'> & {
   api: ApiClient;
@@ -248,9 +249,7 @@ export function SupplyEntryScreen({ api, branchId, route, navigation, renderScan
             </Pressable>
           </View>
           {products === null ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={MART.fallbackPrimary} />
-            </View>
+            <ListSkeleton />
           ) : (
             <FlatList
               data={products}
@@ -384,7 +383,7 @@ function Money(props: { label: string; value: string; onChange: (t: string) => v
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   body: { padding: GUTTER, paddingBottom: SPACE.xxl, gap: SPACE.md },
   emptyCard: {
@@ -513,4 +512,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

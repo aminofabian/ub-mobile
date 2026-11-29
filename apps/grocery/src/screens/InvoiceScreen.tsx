@@ -1,10 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { formatKes, readFailureWords } from '@kiosk/core';
 import { Gloss, MartText, PressableScale, FONT, MART, RADIUS, SHADOW, SPACE, WEIGHT, onFill, tint } from '@kiosk/staff';
-import { Banner, Button, Text } from '@kiosk/ui';
+import { Banner, Button, Text, brandSheet, ListSkeleton } from '@kiosk/ui';
 import { cancelInvoice, fetchInvoice } from '../api/grocery-api';
 import {
   canCancel,
@@ -159,7 +159,7 @@ export function InvoiceScreen({ route }: Props) {
             <Button title="Try again" variant="secondary" onPress={() => void load()} style={styles.gap} />
           </Banner>
         ) : loading ? (
-          <ActivityIndicator style={styles.pad} color={MART.fallbackPrimary} />
+          <ListSkeleton />
         ) : null}
       </View>
     );
@@ -267,7 +267,7 @@ export function InvoiceScreen({ route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   pad: { margin: SPACE.md },
   body: { padding: SPACE.md, gap: SPACE.md, paddingBottom: SPACE.xxxl },
@@ -341,4 +341,4 @@ const styles = StyleSheet.create({
   },
   cancelLabel: { fontFamily: FONT.semibold, fontWeight: WEIGHT.semibold },
   dim: { opacity: 0.5 },
-});
+}));

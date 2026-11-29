@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HAIRLINE, MART, MartText, PressableScale, RADIUS, SPACE, onFill } from '@kiosk/staff';
 import { TABULAR_NUMS } from './CashierPrimitives';
+import { brandSheet } from '@kiosk/ui';
 
 /**
  * A compact, icon-led action in the till's tool row — Add product, Web orders, Services. One shape,
@@ -47,7 +48,7 @@ export function ToolChip({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   chip: {
     flexGrow: 1,
     flexDirection: 'row',
@@ -70,4 +71,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

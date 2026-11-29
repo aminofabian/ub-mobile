@@ -23,6 +23,7 @@ import { readBreakdown, type Breakdown } from './payments';
 import { readPulse, type Pulse } from './pulse';
 import { readSupplierBills, type SupplierBills } from './supplier-bills';
 import { readStaff, STAFF_LIST_SIZE, type StaffPerson } from './staff';
+import { readSupplies, SUPPLIES_LIMIT, type SupplierPaymentBody, type Supplies } from './supplies';
 
 /**
  * Every call the Owner screens make to the server, each with a limit on how long the app waits for the answer. A read
@@ -61,6 +62,24 @@ export async function fetchCreditSummary(api: ApiClient): Promise<CreditSummary 
 /** What the shop still owes suppliers: the pending grocery invoices, as a count and total. */
 export async function fetchSupplierBills(api: ApiClient): Promise<SupplierBills | null> {
   return readSupplierBills(await read(api, '/api/v1/grocery/invoices?status=PENDING'));
+}
+
+/**
+ * The shop's posted supplier deliveries, newest first, each with what was paid on it and what is still owed. All
+ * branches: a supplier is owed by the business, whichever shop took the delivery.
+ */
+export async function fetchSupplies(api: ApiClient): Promise<Supplies | null> {
+  return readSupplies(await read(api, `/api/v1/purchasing/supplies?limit=${SUPPLIES_LIMIT}`));
+}
+
+/**
+ * Writes down a payment made to a supplier against the deliveries it settles. It goes into the books at once. `key`
+ * names this one payment: sent again with the same key and the same body, the server answers with the first result
+ * instead of recording it twice, which is what makes trying again after a lost answer safe. Throws when the server
+ * refuses it or when no answer comes back.
+ */
+export async function postSupplierPayment(api: ApiClient, body: SupplierPaymentBody, key: string): Promise<void> {
+  await withTimeout(api.post<unknown>('/api/v1/purchasing/supplier-payments', body, { idempotencyKey: key }), WRITE_TIMEOUT_MS);
 }
 
 /** The open tabs, narrowed by a search when one is typed. */
@@ -121,4 +140,23 @@ export async function fetchStockList(api: ApiClient, branchId: string, which: 'o
  */
 export async function fetchStaff(api: ApiClient): Promise<StaffPerson[] | null> {
   return readStaff(await read(api, `${USERS}?status=active&size=${STAFF_LIST_SIZE}`));
+}
+
+const BUSINESS_ME = '/api/v1/businesses/me';
+
+/** The shop as its owner may change it. Only `name` and `branding` are read here (see `readLook`). */
+export async function fetchBusiness(api: ApiClient): Promise<{ name: string; branding: unknown } | null> {
+  const raw = (await read(api, BUSINESS_ME)) as { name?: unknown; branding?: unknown } | null;
+  if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string') return null;
+  return { name: raw.name, branding: raw.branding ?? null };
+}
+
+/**
+ * Saves the parts of the look that changed. A colour or a name set twice is the same look, so a save whose answer was
+ * lost can simply be sent again. The answer is the shop as it now stands.
+ */
+export async function patchLook(api: ApiClient, patch: { displayName?: string; primaryColor?: string; accentColor?: string }): Promise<{ name: string; branding: unknown } | null> {
+  const raw = (await withTimeout(api.patch<unknown>(`${BUSINESS_ME}/branding`, patch), WRITE_TIMEOUT_MS)) as { name?: unknown; branding?: unknown } | null;
+  if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string') return null;
+  return { name: raw.name, branding: raw.branding ?? null };
 }

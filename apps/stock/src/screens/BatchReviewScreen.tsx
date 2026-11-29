@@ -4,11 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readFailureWords } from '@kiosk/core';
-import { GUTTER, MART, RADIUS, SPACE, MartText, onFill, tint } from '@kiosk/staff';
+import { GUTTER, MART, RADIUS, SPACE, TicketCard, TicketTag, MartText, onFill } from '@kiosk/staff';
 import { applyBatch, fetchReview } from '../api/count-cycle-api';
 import { batchIsClosed, isCounted, lineAwaitsPost, lineDifference, type Batch, type BatchLine } from '../lib/count-cycle';
 import { useStockSession } from '../lib/session';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'BatchReview'>;
 
@@ -92,9 +93,7 @@ export function BatchReviewScreen({ route, navigation }: Props) {
 
   if (phase.name === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={MART.fallbackPrimary} />
-      </View>
+      <ListSkeleton />
     );
   }
   if (phase.name === 'failed') {
@@ -119,29 +118,29 @@ export function BatchReviewScreen({ route, navigation }: Props) {
   const b = phase.batch;
   const renderLine = ({ item }: { item: BatchLine }) => {
     const diff = lineDifference(item);
-    const tone = diff === null || diff === 0 ? MART.inkQuiet : diff < 0 ? MART.danger : MART.success;
     return (
-      <View style={styles.lineRow}>
-        <View style={styles.lineBody}>
-          <MartText variant="heading" numberOfLines={2}>
-            {item.itemName}
-          </MartText>
-          <MartText variant="meta" color={MART.inkQuiet} numberOfLines={1}>
-            Shelf {item.systemQty ?? '—'} · Counted {item.countedQty ?? '—'}
-          </MartText>
-        </View>
-        {diff !== null && diff !== 0 ? (
-          <View style={[styles.diffBadge, { backgroundColor: tint(tone, 0.14) }]}>
-            <MartText variant="label" color={tone}>
-              {diff > 0 ? `+${diff}` : String(diff)}
-            </MartText>
+      <TicketCard
+        dense
+        title={item.itemName}
+        subtitle={item.aisle ? `Aisle ${item.aisle}` : null}
+        right={
+          <TicketTag
+            label={diff === null || diff === 0 ? 'Match' : diff > 0 ? `+${diff}` : String(diff)}
+            tone={diff === null || diff === 0 ? 'quiet' : diff < 0 ? 'danger' : 'ok'}
+          />
+        }
+      >
+        <View style={styles.ticketFigures}>
+          <View style={styles.ticketFigure}>
+            <MartText variant="shelf" color={MART.inkQuiet}>SHELF</MartText>
+            <MartText variant="label">{item.systemQty ?? '—'}</MartText>
           </View>
-        ) : (
-          <MartText variant="meta" color={MART.inkQuiet}>
-            Match
-          </MartText>
-        )}
-      </View>
+          <View style={styles.ticketFigure}>
+            <MartText variant="shelf" color={MART.inkQuiet}>COUNTED</MartText>
+            <MartText variant="label">{item.countedQty ?? '—'}</MartText>
+          </View>
+        </View>
+      </TicketCard>
     );
   };
 
@@ -215,7 +214,7 @@ export function BatchReviewScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper },
   centerPad: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper, padding: GUTTER, gap: SPACE.sm },
@@ -245,8 +244,10 @@ const styles = StyleSheet.create({
     borderColor: MART.borderStrong,
   },
   chipOn: { backgroundColor: MART.fallbackPrimary, borderColor: MART.fallbackPrimary },
-  list: { paddingBottom: SPACE.xxxl },
+  list: { padding: SPACE.md, paddingBottom: SPACE.xxxl, gap: SPACE.sm },
   empty: { textAlign: 'center', padding: SPACE.xxl },
+  ticketFigures: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.lg },
+  ticketFigure: { flex: 1, gap: 1 },
   lineRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -284,4 +285,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dim: { opacity: 0.55 },
-});
+}));

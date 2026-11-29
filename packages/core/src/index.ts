@@ -6,6 +6,7 @@ export * from './hooks/use-tenant-deep-link';
 export * from './api-client';
 export * from './auth';
 export * from './auth-service';
+export * from './session-restore';
 export * from './auth-tokens';
 export * from './create-api-client';
 export * from './embedded-tenant';

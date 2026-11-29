@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { MART, RADIUS, SHADOW, SPACE, onFill, MartText } from '@kiosk/staff';
 import { FIRST_RUN_TIPS } from '../lib/first-run';
 import { feel } from '../lib/feel';
+import { brandSheet } from '@kiosk/ui';
 
 /**
  * The first day, taught in place: one tip at a time, floating above the basket, never covering the shelf.
@@ -78,7 +79,7 @@ export function FirstRun({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { position: 'absolute', left: SPACE.md, right: SPACE.md, bottom: 96 },
   card: {
     backgroundColor: MART.paperElevated,
@@ -105,4 +106,4 @@ const styles = StyleSheet.create({
     backgroundColor: MART.fallbackPrimary,
   },
   nextPressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
-});
+}));

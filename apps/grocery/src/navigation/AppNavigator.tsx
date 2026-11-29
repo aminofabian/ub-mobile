@@ -5,7 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { buildTillSlipEscPos, OrdersScreen } from '@kiosk/orders';
+import { buildTillSlipEscPos, OrderPadScreen, OrdersScreen } from '@kiosk/orders';
 import { FONT, MART, SHADOW, SPACE, WEIGHT } from '@kiosk/staff';
 import { supplierItemTypeScope } from '@kiosk/core';
 import { useGrocerySession } from '../lib/session';
@@ -30,6 +30,8 @@ export type GroceryStackParamList = {
   EditStock: undefined;
   /** Place a Path A supplier order for assigned departments. */
   Order: undefined;
+  /** The shop's shared list of what has run out and needs ordering. */
+  OrderPad: undefined;
   /** Pair a Bluetooth printer for department-invoice slips. */
   PrinterSettings: undefined;
 };
@@ -38,7 +40,7 @@ export type TabsParamList = {
   SellTab: NavigatorScreenParams<Pick<GroceryStackParamList, 'Builder' | 'Finalize' | 'Invoice' | 'Spoils'>>;
   InvoicesTab: NavigatorScreenParams<Pick<GroceryStackParamList, 'Invoices' | 'Invoice'>>;
   SalesTab: NavigatorScreenParams<Pick<GroceryStackParamList, 'Sales' | 'PrinterSettings'>>;
-  StockTab: NavigatorScreenParams<Pick<GroceryStackParamList, 'EditStock' | 'Spoils' | 'Order'>>;
+  StockTab: NavigatorScreenParams<Pick<GroceryStackParamList, 'EditStock' | 'Spoils' | 'Order' | 'OrderPad'>>;
 };
 
 const Stack = createNativeStackNavigator<GroceryStackParamList>();
@@ -127,8 +129,13 @@ function GroceryOrderScreen() {
   );
 }
 
+function OrderPadRoute() {
+  const { api, branchId, branchName, userId, pad } = useGrocerySession();
+  return <OrderPadScreen api={api} branchId={branchId} branchName={branchName} userId={userId} access={pad} hideTitle />;
+}
+
 function StockJobsStack() {
-  const { mayOrder } = useGrocerySession();
+  const { mayOrder, padOffered } = useGrocerySession();
   return (
     <StockStack.Navigator screenOptions={martHeader}>
       <StockStack.Screen name="EditStock" component={EditStockRoute} options={{ title: 'Edit stock' }} />
@@ -136,6 +143,7 @@ function StockJobsStack() {
       {mayOrder ? (
         <StockStack.Screen name="Order" component={GroceryOrderScreen} options={{ title: 'Order' }} />
       ) : null}
+      {padOffered ? <StockStack.Screen name="OrderPad" component={OrderPadRoute} options={{ title: 'Order pad' }} /> : null}
     </StockStack.Navigator>
   );
 }

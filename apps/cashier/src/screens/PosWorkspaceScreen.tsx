@@ -92,6 +92,7 @@ import { openOrdersFor, waitingCount } from '../lib/web-orders';
 import { usePosStore } from '../store/pos-store';
 import { reachSink, useReach } from '../store/reach-store';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'Pos'> & {
   api: ApiClient;
@@ -578,6 +579,7 @@ export function PosWorkspaceScreen({ navigation, route, api, branchId, tenantId,
         weighed={howToSell(item).kind === 'kg'}
         oneTapWhenOut={may.outOfStock}
         columns={columns}
+        flip
         onPressRect={(hit) => {
           pressed.current = { id: item.id, hit };
         }}
@@ -1122,7 +1124,7 @@ export function PosWorkspaceScreen({ navigation, route, api, branchId, tenantId,
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: MART.paper },
   // A clear top padding and the page background give the grid its own band, so the tools row above
   // (whose buttons carry an elevation shadow on Android) can never bleed onto the "Products" header.
@@ -1275,4 +1277,4 @@ const styles = StyleSheet.create({
   blocked: { opacity: 0.6 },
   problem: { color: MART.danger, paddingHorizontal: SPACE.md },
   failed: { gap: SPACE.sm, padding: SPACE.md },
-});
+}));

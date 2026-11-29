@@ -7,6 +7,7 @@ import { fetchItemVariants, type PosItem } from '../api/pos-api';
 import { itemWords } from '../lib/item-words';
 import type { CartItem } from '../lib/cart';
 import { BottomSheet } from './BottomSheet';
+import { brandSheet } from '@kiosk/ui';
 
 /**
  * The size picker for a family product. A cashier taps a parent tile ("Soda", "Sugar") and this
@@ -116,7 +117,7 @@ export function VariantPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: 'rgba(22,24,15,0.4)', justifyContent: 'flex-end' },
   // A native page sheet fills the card the system hands it; its own scrim, grip and top radius are gone.
   // The shell owns the ground, the padding and the grabber; this is just the column inside it.
@@ -153,4 +154,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

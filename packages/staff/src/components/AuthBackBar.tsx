@@ -7,7 +7,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Text, theme } from '@kiosk/ui';
+import { Text, theme, brandSheet } from '@kiosk/ui';
 
 interface AuthBackBarProps {
   onBack?: () => void;
@@ -67,7 +67,7 @@ export function AuthBackBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   spacer: {
     height: Platform.OS === 'android' ? StatusBar.currentHeight ?? 16 : 48,
   },
@@ -98,4 +98,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: theme.colors.primaryDark,
   },
-});
+}));

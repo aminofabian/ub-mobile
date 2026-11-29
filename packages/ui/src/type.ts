@@ -11,19 +11,16 @@ const SYSTEM_FACE = Platform.select({ ios: 'System', android: 'sans-serif', defa
  * well, so one switch at start-up changes both the shared components and the plain ones.
  */
 /**
- * The UI voice. DM Sans while the Sande More files are the unlicensed demo build (it watermarks every heading); the four
- * `SandeMore_*` families stay loaded in the shell, so switching back is this table alone.
- */
-/**
- * The UI voice: **Sande More**, as asked. Note the files supplied are the DEMO cut, which prints a small "DEMO" glyph
- * after each heading — the licensed build replaces them file for file, with no code change.
+ * The UI voice: Plus Jakarta Sans, a face the apps may ship (SIL Open Font License) and already load in the shell. It
+ * replaced the demo cut of Sande More, which printed its maker's mark on every full stop. The `SandeMore_*` files are
+ * still loaded, so a licensed build could be switched back in this table alone.
  */
 export const FONT = {
-  regular: 'SandeMore_400Regular',
-  medium: 'SandeMore_500Medium',
-  semibold: 'SandeMore_500Medium',
-  bold: 'SandeMore_700Bold',
-  black: 'SandeMore_800ExtraBold',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  black: 'PlusJakartaSans_800ExtraBold',
 };
 
 export function setUiFont(family: { regular: string; medium: string; semibold: string; bold: string; black: string }): void {

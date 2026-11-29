@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Modal,
@@ -11,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Button, Card, Text, theme } from '@kiosk/ui';
+import { Button, Card, Text, theme, brandSheet, ListSkeleton } from '@kiosk/ui';
 import type { ApiClient } from '@kiosk/core';
 import { cache } from '@kiosk/offline';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -689,9 +688,7 @@ export function OrdersScreen({
 
       {/* Item list grouped by family */}
       {loadingLinks || loadingSuppliers ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-        </View>
+        <ListSkeleton />
       ) : sections.length === 0 ? (
         <View style={styles.center}>
           <Text variant="muted" style={styles.emptyWords}>
@@ -1123,7 +1120,7 @@ function Stepper({ qty, onChange }: { qty: number; onChange: (qty: number) => vo
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   supplierBar: {
     flexDirection: 'row',
@@ -1337,4 +1334,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 12,
   },
-});
+}));

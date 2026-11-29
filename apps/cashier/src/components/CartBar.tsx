@@ -5,6 +5,7 @@ import { FONT, MART, MOTION, MartText, PressableScale, RADIUS, SHADOW, SPACE, on
 import { formatMoney } from '../lib/money';
 import { TABULAR_NUMS } from './CashierPrimitives';
 import { feel } from '../lib/feel';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = {
   count: number;
@@ -155,7 +156,7 @@ export function CartBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   // A floating pill rather than a ledge across the foot: the shelf keeps two more millimetres of itself, and the
   // bar reads as the one object that stays with you. Same radius language as the sheets.
   bar: {
@@ -236,4 +237,4 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   dim: { opacity: 0.5 },
-});
+}));

@@ -9,6 +9,7 @@ import { buildReceipt } from '../printing/receipt';
 import { demoSale } from '../printing/demo-sale';
 import type { DiscoveredPrinter } from '../printing/transport';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'PrinterSettings'> & {
   api: ApiClient;
@@ -198,7 +199,7 @@ export function PrinterSettingsScreen({ api, tenant, branchName, navigation }: P
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper, padding: GUTTER, gap: SPACE.md },
   pairedCard: {
     backgroundColor: MART.paperElevated,
@@ -274,4 +275,4 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     backgroundColor: MART.dangerSurface,
   },
-});
+}));

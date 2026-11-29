@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   formatKes,
@@ -12,7 +12,8 @@ import {
   type GroceryInvoice,
 } from '@kiosk/core';
 import { MartText } from '@kiosk/staff';
-import { FONT, MART, RADIUS, SHADOW, SPACE, WEIGHT, tint } from '../theme/mart';
+import { FONT, MART, RADIUS, SPACE, WEIGHT, tint } from '../theme/mart';
+import { ListSkeleton } from '@kiosk/ui';
 
 /**
  * The counter invoices, as the owner sees them: what is waiting for payment, what has been paid, and what lapsed.
@@ -51,9 +52,7 @@ export function InvoicesScreen({ api, branchId }: { api: ApiClient; branchId: st
   return (
     <View style={styles.fill}>
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={MART.fallbackPrimary} />
-        </View>
+        <ListSkeleton />
       ) : (
         <FlatList
           data={invoices}
@@ -134,7 +133,6 @@ const styles = StyleSheet.create({
     backgroundColor: MART.paperElevated,
     borderWidth: 1,
     borderColor: MART.border,
-    ...SHADOW.card,
   },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
   rowTitle: { flex: 1 },

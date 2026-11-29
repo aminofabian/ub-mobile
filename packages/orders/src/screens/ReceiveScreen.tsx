@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Button, Card, Text, theme } from '@kiosk/ui';
+import { Button, Card, Text, theme, ListSkeleton } from '@kiosk/ui';
 import { isApiError, type ApiClient } from '@kiosk/core';
 import {
   fetchPurchaseOrders,
@@ -69,9 +69,7 @@ export function ReceiveScreen({ api, onOpenOrder }: Props) {
   return (
     <View style={styles.container}>
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-        </View>
+        <ListSkeleton />
       ) : orders.length === 0 && failed ? (
         <View style={styles.center}>
           <Text variant="muted" style={styles.emptyHint}>

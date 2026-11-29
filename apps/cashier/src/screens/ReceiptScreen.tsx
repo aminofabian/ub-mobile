@@ -20,6 +20,7 @@ import { usePosStore } from '../store/pos-store';
 import { usePrinter } from '../store/printer-store';
 import { feel } from '../lib/feel';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 /** The torn edge of a printed slip: a row of small squares the colour of the paper, half under its edge. */
 function Teeth({ flip }: { flip?: boolean }) {
@@ -302,7 +303,7 @@ export function ReceiptScreen({ navigation, route, shopName, tenantId, branchId,
 const SLIP = '#fffdf6';
 const PRINTER_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   container: {
     padding: GUTTER,
@@ -434,4 +435,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyText: { textAlign: 'center' },
-});
+}));

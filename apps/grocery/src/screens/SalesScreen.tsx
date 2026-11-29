@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { generateIdempotencyKey } from '@kiosk/core';
 import { Gloss, MartText, PressableScale, FONT, MART, RADIUS, SHADOW, SPACE, WEIGHT, onFill, useKept } from '@kiosk/staff';
-import { Banner, Button, Text } from '@kiosk/ui';
+import { Banner, Button, Text, brandSheet } from '@kiosk/ui';
 import { MartListRow } from '../components/MartListRow';
 import { claimBasket, clearBasket, type BasketLine } from '../lib/basket';
 import { basketFrom, changeProblem, changeProblemWords, discardForward, forwardWords, forwardsOf, retryAsNew, unsentFor, type ForwardEntry } from '../lib/forward';
@@ -320,7 +320,7 @@ export function SalesScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   pad: { margin: SPACE.md },
   body: { padding: SPACE.md, gap: SPACE.sm, paddingBottom: SPACE.xxxl },
@@ -374,4 +374,4 @@ const styles = StyleSheet.create({
   actionPressed: { opacity: 0.75 },
   actionLabel: { fontFamily: FONT.semibold, fontWeight: WEIGHT.semibold },
   dim: { opacity: 0.5 },
-});
+}));

@@ -4,11 +4,11 @@ import { Platform } from 'react-native';
 /** Android channels the server addresses by id. Creating one twice changes nothing. */
 const CHANNELS = [
   { id: 'shop-shift', name: 'Shifts', color: '#2f7a21' },
-  { id: 'shop-money', name: 'Sales', color: '#F08A24' },
+  { id: 'shop-money', name: 'Sales', color: '#014b10' },
   { id: 'shop-supply', name: 'Supplies', color: '#0b5cab' },
   { id: 'shop-order', name: 'Web orders', color: '#0b5cab' },
   { id: 'shop-alert', name: 'Needs a look', color: '#b42318' },
-  { id: 'shop', name: 'Shop', color: '#F08A24' },
+  { id: 'shop', name: 'Shop', color: '#014b10' },
 ] as const;
 
 export async function ensurePushChannels(): Promise<void> {

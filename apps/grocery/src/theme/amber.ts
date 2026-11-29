@@ -1,14 +1,24 @@
+import { shade, shopBrand } from '@kiosk/ui';
+
 /**
- * The counter's own palette, taken from the reference: a warm paper ground, an amber accent that belongs to food, and
- * near-black ink. The till stays green and parchment — this is the shop floor, not the checkout desk.
+ * The counter's own palette: a warm paper ground, the staff apps' deep green as the accent, and near-black ink. The
+ * object keeps its old name, AMBER, from when the accent was amber; only the colours changed.
  */
 export const AMBER = {
-  /** The accent: buttons, the active tab, the rule under the department in use. */
-  primary: '#F08A24',
-  primaryDeep: '#D97515',
+  /** The accent: buttons, the active tab, the rule under the department in use. The open shop's own colour. */
+  get primary(): string {
+    return shopBrand().primary;
+  },
+  get primaryDeep(): string {
+    return shopBrand().primaryDeep;
+  },
   /** A wash of the accent, for chips, tints and the selected department. */
-  wash: '#FDF1E3',
-  washStrong: '#FBE3C8',
+  get wash(): string {
+    return shade(shopBrand().primary, 255, 0.9);
+  },
+  get washStrong(): string {
+    return shade(shopBrand().primary, 255, 0.8);
+  },
   /** The page and the cards that sit on it. */
   page: '#FBF7F1',
   card: '#FFFFFF',

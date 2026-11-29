@@ -8,6 +8,7 @@ import { formatMoney, toCents } from '../lib/money';
 import { formatKg } from '../lib/weight';
 import { CARD_SURFACE, TABULAR_NUMS } from './CashierPrimitives';
 import { feel } from '../lib/feel';
+import { brandSheet } from '@kiosk/ui';
 
 /** The two letters that stand for a product in a list, the same rule the shelf uses. */
 function initialsOf(name: string): string {
@@ -257,7 +258,7 @@ function LineRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   card: {
     marginBottom: SPACE.md,
     ...CARD_SURFACE,
@@ -339,4 +340,4 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: tint(MART.fallbackPrimary, 0.1),
   },
-});
+}));

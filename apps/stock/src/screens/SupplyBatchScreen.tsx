@@ -11,6 +11,7 @@ import { todayOn } from '../lib/dates';
 import { useStockSession } from '../lib/session';
 import { canClear, didClearHappen, expiryState, expiryWords, sourceWords, statusWords, type SupplyDetail, type SupplyStatus } from '../lib/supply-batches';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'Batch'>;
 
@@ -268,7 +269,7 @@ function Line({ words, tone }: { words: string; tone: 'ok' | 'warn' | 'danger' }
 }
 
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   body: { flexGrow: 1, padding: GUTTER, gap: SPACE.sm, paddingBottom: 116, backgroundColor: MART.paper },
   headCard: {
     gap: 4,
@@ -311,4 +312,4 @@ const styles = StyleSheet.create({
   off: { backgroundColor: tint(MART.danger, 0.35) },
   pressed: { opacity: 0.85 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: RADIUS.md },
-});
+}));

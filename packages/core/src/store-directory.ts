@@ -107,3 +107,47 @@ export async function searchStores(input: string, baseURL: string, options: { ti
   // The server looked at the text and had nothing to say about it.
   return fetched.status === 400 ? { kind: 'results', query, hits: [] } : { kind: 'unavailable' };
 }
+
+/** The shops a staff member's email signs in at, or the reason there are none to give. */
+export type EmailLookup =
+  | { kind: 'shops'; hits: StoreHit[] }
+  | { kind: 'not_found' }
+  | { kind: 'offline' }
+  | { kind: 'rate_limited'; retryAfterSec?: number };
+
+/** The doors that lead to a shop's staff sign-in. A shopper's or a supplier's door is not this app's. */
+const STAFF_DOORS = new Set(['STAFF', 'STAFF_UNVERIFIED']);
+
+/**
+ * Asks which shops an email works at. Never throws, and each request has a time limit.
+ *
+ * One email can be on the staff list of several shops, so the list is asked for first and the person picks. A server
+ * that lists none (a shop the directory leaves out, or an older server) is asked for the one shop it would send the
+ * email to. "No such email" and "no answer" are told apart: a person on a bad line is not told to check their spelling.
+ */
+export async function findStoresByEmail(input: string, baseURL: string, options: { timeoutMs?: number } = {}): Promise<EmailLookup> {
+  const base = baseURL.replace(/\/+$/, '');
+  const email = encodeURIComponent(input.trim().toLowerCase());
+  const limit = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  const listed = await getJson(`${base}/api/v1/public/host/sign-in-destinations?email=${email}`, limit);
+  const listFailure = transientFailure(listed);
+  if (listFailure?.kind === 'rate_limited') return { kind: 'rate_limited', retryAfterSec: listFailure.retryAfterSec };
+  if (!listFailure && listed.kind === 'response' && listed.status === 200 && Array.isArray(listed.body)) {
+    const hits = parseHits(listed.body.filter((row) => STAFF_DOORS.has(String((row as { door?: unknown } | null)?.door))));
+    if (hits.length > 0) return { kind: 'shops', hits };
+  }
+
+  const one = await getJson(`${base}/api/v1/public/host/resolve-by-email?email=${email}`, limit);
+  const failure = transientFailure(one);
+  if (failure) {
+    return failure.kind === 'rate_limited' ? { kind: 'rate_limited', retryAfterSec: failure.retryAfterSec } : { kind: 'offline' };
+  }
+  if (one.kind !== 'response') return { kind: 'offline' };
+  if (one.status !== 200) return { kind: 'not_found' };
+  // This answer names the shop by its web name (`slug`) and `tenantName`; it carries no address of its own.
+  const body = (one.body ?? {}) as { slug?: unknown; tenantName?: unknown };
+  const hit = parseHit({ slug: typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : null, name: body.tenantName ?? body.slug });
+  // A 200 with no shop in it: the server is misbehaving, not the email.
+  return hit ? { kind: 'shops', hits: [hit] } : { kind: 'offline' };
+}

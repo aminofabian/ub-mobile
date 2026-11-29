@@ -13,6 +13,7 @@ import {
   setCount,
   type DrawerCount,
 } from '../lib/denominations';
+import { brandSheet } from '@kiosk/ui';
 
 export type DenominationProps = {
   /** Inside another sheet: the sheet's own title and close stand in, so this draws neither. */
@@ -139,7 +140,7 @@ export function DenominationCounter({ mode, expectedTotal, embedded, doneLabel, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   // A native page sheet: it fills the card the system gives it; the sheet's own corners and scrim are gone.
   // Inside another sheet the counter has no fixed height of its own: it takes what its rows need, up to the
   // sheet's maximum, and the list gives way first.
@@ -221,4 +222,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: SPACE.xs,
   },
-});
+}));

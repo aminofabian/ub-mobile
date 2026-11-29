@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, View, type TextInputProps, type ViewStyle } from
 import { theme } from '../theme';
 import { FONT, WEIGHT } from '../type';
 import { Text } from './Text';
+import { brandSheet } from '../brand';
 
 interface FieldProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -48,7 +49,7 @@ export function Field({ label, error, hint, style, onFocus, onBlur, ...input }: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   wrap: { marginBottom: theme.spacing.sm },
   label: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium, marginBottom: theme.spacing.xs },
   input: {
@@ -73,4 +74,4 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: theme.colors.danger },
   error: { color: theme.colors.danger, marginTop: theme.spacing.xs },
-});
+}));

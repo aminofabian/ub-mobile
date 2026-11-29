@@ -31,7 +31,7 @@ import {
   type SpoilList,
   type StockItem,
 } from '@kiosk/core';
-import { Banner, type BannerTone } from '@kiosk/ui';
+import { Banner, type BannerTone, brandSheet } from '@kiosk/ui';
 import { ItemPicker, type ScannerRenderer } from '../components/ItemPicker';
 import { useKept } from '../hooks/useKept';
 import { fetchHistory, postWastage } from '../lib/stock-calls';
@@ -559,7 +559,7 @@ export function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   body: { padding: SPACE.md, gap: SPACE.md, paddingBottom: SPACE.xxxl },
   pad: { padding: SPACE.md, gap: SPACE.sm },
@@ -630,4 +630,4 @@ const styles = StyleSheet.create({
   },
   actionLabel: { fontFamily: FONT.semibold, fontWeight: WEIGHT.semibold },
   dim: { opacity: 0.5 },
-});
+}));

@@ -11,6 +11,7 @@ import { MART, FONT, WEIGHT } from '@kiosk/staff';
 import { feel } from '../lib/feel';
 import { SuppliesScreen } from '../screens/SuppliesScreen';
 import { SupplyEntryScreen } from '../screens/SupplyEntryScreen';
+import { OrderPadScreen, padAccess } from '@kiosk/orders';
 import { PrinterSettingsScreen } from '../screens/PrinterSettingsScreen';
 import { ReceiptPreviewScreen } from '../screens/ReceiptPreviewScreen';
 import { CreditTabsScreen } from '../screens/CreditTabsScreen';
@@ -63,6 +64,8 @@ export type CashierStackParamList = {
   SupplyEntry: { supplierId: string; supplierName: string };
   /** Pair and manage the Bluetooth receipt printer. */
   PrinterSettings: undefined;
+  /** The shop's shared list of what has run out and needs ordering. */
+  OrderPad: undefined;
   /** The credit book: who owes the shop, and recording repayments for approval. */
   CreditTabs: undefined;
   /** Sell airtime from the till. */
@@ -92,6 +95,7 @@ type Shared = {
   look: () => Promise<boolean>;
   learn: (flags: ShopFlags) => void;
   onLogout: () => void;
+  leave?: { label: string; go: () => void };
 };
 
 const TAB_ICON: Record<keyof TabsParamList, keyof typeof Ionicons.glyphMap> = {
@@ -103,7 +107,7 @@ const TAB_ICON: Record<keyof TabsParamList, keyof typeof Ionicons.glyphMap> = {
 
 /** The four places a cashier lives: ring up a sale, take counter invoices, receive deliveries, and the shift. */
 function CashierTabs({ shared }: { shared: Shared }) {
-  const { api, tenant, branchId, branchName, person, shiftsDisabled, setupContext, learn, onLogout } = shared;
+  const { api, tenant, branchId, branchName, person, shiftsDisabled, setupContext, learn, onLogout, leave } = shared;
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);
   return (
@@ -179,6 +183,7 @@ function CashierTabs({ shared }: { shared: Shared }) {
               setupContext={setupContext}
               person={person}
               onLogout={onLogout}
+              {...(leave ? { leave } : {})}
             />
           </TabScreen>
         )}
@@ -202,6 +207,8 @@ interface AppNavigatorProps {
   /** What the shop said about its settings: used, and kept on the phone. */
   learn: (flags: ShopFlags) => void;
   onLogout: () => void;
+  /** Where the person can go back to, when the till was opened from another part of the app. Absent in the Cashier itself. */
+  leave?: { label: string; go: () => void };
 }
 
 export function AppNavigator({
@@ -214,10 +221,11 @@ export function AppNavigator({
   look,
   learn,
   onLogout,
+  leave,
 }: AppNavigatorProps) {
   // Where a "set this up first" answer says the step is finished: this shop's own address.
   const setupContext: SetupContext = { app: 'cashier', shiftsDisabled, web: tenant.host };
-  const shared: Shared = { api, tenant, branchId, branchName, person, shiftsDisabled, setupContext, look, learn, onLogout };
+  const shared: Shared = { api, tenant, branchId, branchName, person, shiftsDisabled, setupContext, look, learn, onLogout, ...(leave ? { leave } : {}) };
   const offline = useReach((state) => state.offline);
   const { total: unsentTotal } = useUnsentSales();
   const showHeaderStatus = offline || unsentTotal > 0;
@@ -301,6 +309,11 @@ export function AppNavigator({
                 <BarcodeScanner onBarcode={({ value }) => onBarcode(value)} onClose={onClose} />
               )}
             />
+          )}
+        </Stack.Screen>
+        <Stack.Screen name="OrderPad" options={{ title: 'Order pad' }}>
+          {() => (
+            <OrderPadScreen api={api} branchId={branchId} branchName={branchName} userId={person.userId} access={padAccess(person.permissions)} hideTitle />
           )}
         </Stack.Screen>
         <Stack.Screen name="PrinterSettings" options={{ title: 'Receipt printer' }}>

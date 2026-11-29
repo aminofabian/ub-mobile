@@ -153,7 +153,10 @@ export function AisleBodySkeleton() {
 export function ProductDetailSkeleton() {
   return (
     <SkeletonScope label="Loading product" style={styles.detail}>
-      <Bone h={320} r={0} />
+      {/* The product's round plate, where the stage will be. */}
+      <View style={{ alignItems: 'center', paddingTop: 16 }}>
+        <Bone h={240} w={240} r={120} />
+      </View>
       <View style={styles.detailCopy}>
         <Bone h={22} w="78%" />
         <Bone h={18} w={96} style={{ marginTop: 12 }} />

@@ -19,7 +19,7 @@ import {
   zoneFor,
   useKept,
 } from '@kiosk/staff';
-import { Banner, Button, Text } from '@kiosk/ui';
+import { Banner, Button, Text, brandSheet } from '@kiosk/ui';
 import { basketProblemWords, basketTotalCents, claimBasket, clearBasket, lineTotalCents, removeLine, setQuantity, type BasketLine } from '../lib/basket';
 import { startForward, startProblemWords } from '../lib/forward';
 import { unitsFromThousandths } from '../lib/pick';
@@ -326,7 +326,7 @@ export function FinalizeScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   pad: { margin: SPACE.md },
   body: { padding: SPACE.md, paddingBottom: SPACE.xxl, gap: SPACE.md },
@@ -428,4 +428,4 @@ const styles = StyleSheet.create({
   },
   dim: { opacity: 0.5 },
   sendLabel: { fontFamily: FONT.semibold, fontWeight: WEIGHT.semibold, fontSize: 15, letterSpacing: -0.2 },
-});
+}));

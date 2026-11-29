@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshPhone, installFetch, offlineNetwork } from './support/world.mjs';
 import { configureStorage } from '../src/storage';
-import { cleanSearchText, searchStores } from '../src/store-directory';
+import { cleanSearchText, findStoresByEmail, searchStores } from '../src/store-directory';
 import { API, searchUrl } from './fixtures';
 
 let net: { calls: Array<{ url: string }>; restore(): void } | null = null;
@@ -148,4 +148,67 @@ test('text cut to length never leaves half an emoji, which a web address cannot 
   assert.equal(Array.from(cleaned).length, 60);
   assert.ok(cleaned.endsWith('😀'));
   assert.doesNotThrow(() => encodeURIComponent(cleaned));
+});
+
+test('an email lists every shop it is on staff at, and only the staff doors', async () => {
+  const handle = serve([
+    [
+      /sign-in-destinations\?email=amina%40acme\.co\.ke$/,
+      {
+        status: 200,
+        body: [
+          { slug: 'acme', name: 'Acme', primaryHost: 'acme.kiosk.ke', door: 'STAFF' },
+          { slug: 'beta', name: 'Beta', door: 'STAFF_UNVERIFIED', hint: 'Verify your email before signing in' },
+          { slug: 'corner', name: 'Corner', door: 'SHOPPER' },
+          { name: 'Supplier portal', door: 'SUPPLIER' },
+        ],
+      },
+    ],
+  ]);
+  assert.deepEqual(await findStoresByEmail('  Amina@Acme.co.ke ', API), {
+    kind: 'shops',
+    hits: [
+      { slug: 'acme', name: 'Acme', host: 'acme.kiosk.ke' },
+      { slug: 'beta', name: 'Beta' },
+    ],
+  });
+  assert.equal(handle.calls.length, 1);
+});
+
+test('when no shop is listed for an email, the one shop the server would send it to is used', async () => {
+  serve([
+    [/sign-in-destinations/, { status: 200, body: [{ slug: 'corner', name: 'Corner', door: 'SHOPPER' }] }],
+    [/resolve-by-email\?email=amina%40acme\.co\.ke$/, { status: 200, body: { slug: 'acme', tenantName: 'Acme Stores' } }],
+  ]);
+  assert.deepEqual(await findStoresByEmail('amina@acme.co.ke', API), { kind: 'shops', hits: [{ slug: 'acme', name: 'Acme Stores' }] });
+});
+
+test('an unknown email is told apart from no answer', async () => {
+  serve([
+    [/sign-in-destinations/, { status: 200, body: [] }],
+    [/resolve-by-email/, { status: 404, body: null }],
+  ]);
+  assert.deepEqual(await findStoresByEmail('nobody@acme.co.ke', API), { kind: 'not_found' });
+  net?.restore();
+
+  serve([
+    [/sign-in-destinations/, { status: 404, body: null }],
+    [/resolve-by-email/, { status: 503, body: null }],
+  ]);
+  assert.deepEqual(await findStoresByEmail('amina@acme.co.ke', API), { kind: 'offline' });
+  net?.restore();
+
+  serve([
+    [/sign-in-destinations/, { status: 200, body: [] }],
+    [/resolve-by-email/, { status: 200, body: {} }],
+  ]);
+  assert.deepEqual(await findStoresByEmail('amina@acme.co.ke', API), { kind: 'offline' });
+  net?.restore();
+
+  serve([[/sign-in-destinations/, { status: 429, body: null }]]);
+  assert.equal((await findStoresByEmail('amina@acme.co.ke', API)).kind, 'rate_limited');
+  net?.restore();
+
+  net = offlineNetwork();
+  assert.deepEqual(await findStoresByEmail('amina@acme.co.ke', API), { kind: 'offline' });
 });

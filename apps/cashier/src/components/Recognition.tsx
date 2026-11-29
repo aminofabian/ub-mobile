@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { MART, MartText, RADIUS, SPACE } from '@kiosk/staff';
 import { TABULAR_NUMS } from './CashierPrimitives';
 import { useReducedMotion } from '../lib/motion';
+import { brandSheet } from '@kiosk/ui';
 
 /**
  * A milestone, said quietly: the words, a small gold dot, and nothing else. Gold is the till's one
@@ -70,7 +71,7 @@ export function MilestoneProgress({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -114,4 +115,4 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     backgroundColor: MART.fallbackPrimary,
   },
-});
+}));

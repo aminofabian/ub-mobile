@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import type { ApiClient } from '@kiosk/core';
 import { Chip, Message, Notice, OwnerButton, SkeletonRows, type NoticeTone } from '../../components/owner-ui';
+import { useConfirm } from '../../components/confirm';
 import { createGate } from '../../lib/gate';
 import { openLink } from '../../lib/open-link';
 import {
@@ -21,7 +22,7 @@ import {
 import { advanceOrder, fetchOrders } from '../../lib/owner-api';
 import { callUrl } from '../../lib/phone';
 import { useLoaded } from '../../lib/use-loaded';
-import { GUTTER, HAIRLINE, MART, RADIUS, SHADOW, SPACE } from '../../theme/mart';
+import { GUTTER, MART, RADIUS, SPACE } from '../../theme/mart';
 import { MartText } from '../../theme/mart-ui';
 
 /** Orders are waiting on people, so the list is looked at again while it is on screen. */
@@ -43,6 +44,7 @@ export function OwnerOrdersScreen({ api }: { api: ApiClient }) {
   /** Shut while a "take this step?" question is on screen, so a second tap cannot put up a second one. */
   const asking = useMemo(createGate, []);
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string } | null>(null);
+  const confirm = useConfirm();
 
   const items = useMemo<Item[]>(() => {
     if (loaded.state !== 'ok') return [];
@@ -72,26 +74,19 @@ export function OwnerOrdersScreen({ api }: { api: ApiClient }) {
     }
   };
 
-  const ask = (order: OwnerOrder) => {
+  const ask = async (order: OwnerOrder) => {
     const step = nextStep(order);
     if (!step || taking.current || !asking.enter()) return;
     const words = confirmWords(order, step);
-    const done = () => asking.leave();
-    Alert.alert(
-      words.title,
-      words.message,
-      [
-        { text: 'Not yet', style: 'cancel', onPress: done },
-        {
-          text: words.button,
-          onPress: () => {
-            done();
-            void take(order, step);
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: done }
-    );
+    const yes = await confirm({
+      title: words.title,
+      message: words.message,
+      confirmLabel: words.button,
+      cancelLabel: 'Not yet',
+      icon: 'bag-check-outline',
+    });
+    asking.leave();
+    if (yes) void take(order, step);
   };
 
   const call = (order: OwnerOrder) => void openLink(callUrl(order.phone), `This phone cannot make calls. The number is ${order.phone ?? 'not known'}.`);
@@ -168,7 +163,7 @@ export function OwnerOrdersScreen({ api }: { api: ApiClient }) {
             </View>
           </View>
         ) : (
-          <OrderCard order={item.order} now={Date.now()} busy={acting === item.order.id} anyBusy={acting !== null} onStep={() => ask(item.order)} onCall={() => call(item.order)} />
+          <OrderCard order={item.order} now={Date.now()} busy={acting === item.order.id} anyBusy={acting !== null} onStep={() => void ask(item.order)} onCall={() => call(item.order)} />
         )
       }
     />
@@ -254,10 +249,10 @@ const styles = StyleSheet.create({
   card: {
     gap: SPACE.md,
     padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    borderWidth: 1,
+    borderColor: MART.border,
   },
   cardTop: {
     flexDirection: 'row',

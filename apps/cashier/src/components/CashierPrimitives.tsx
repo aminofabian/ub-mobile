@@ -24,6 +24,7 @@ import {
   tint,
   WEIGHT,
 } from '@kiosk/staff';
+import { brandSheet } from '@kiosk/ui';
 
 /** Keep monetary columns and live counters rock-steady as digits update. */
 export const TABULAR_NUMS = { fontVariant: ['tabular-nums'] as ('tabular-nums')[] };
@@ -457,7 +458,7 @@ export function EmptyOrErrorState({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   // A capsule at 52pt: the same height on every screen, in every sheet, whatever the label.
   button: {
     flexDirection: 'row',
@@ -623,4 +624,4 @@ const styles = StyleSheet.create({
     borderColor: MART.borderStrong,
     backgroundColor: MART.paperElevated,
   },
-});
+}));

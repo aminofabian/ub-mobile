@@ -16,6 +16,7 @@ import {
 } from '@kiosk/core';
 import { canSubmitSignIn, cleanEmail, cleanPin, isEmailComplete, type SignInMethod } from '../lib/sign-in-form';
 import { NO_WRONG_TRIES, countWrongTries, describeSignInProblem, type SignInProblem, type WrongTries } from '../lib/sign-in-problems';
+import { brandSheet } from '@kiosk/ui';
 
 export interface SignedInDetails {
   /** The person the server named, when it did. */
@@ -445,7 +446,7 @@ export function SignInScreen({
 
 const EDGE = SPACE.xxl; // 28 — a calmer page inset than the 20 gutter for the auth screens.
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   // No page padding: the header and card span full width, each setting its own EDGE inset so their
   // content shares one left line.
   container: {
@@ -672,4 +673,4 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 999,
   },
-});
+}));

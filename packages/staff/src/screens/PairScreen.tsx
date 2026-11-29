@@ -16,6 +16,7 @@ import { MartButton, MartText, Screen } from '../theme/mart-ui';
 import { Field } from '../theme/Field';
 import { Entrance } from '../theme/Entrance';
 import { describeCodeProblem, describePairingFailure, describeWrongShop, isSameShop } from '../lib/pair-copy';
+import { brandSheet } from '@kiosk/ui';
 
 export interface PairScannerProps {
   /** The text of a QR code the camera read. */
@@ -305,7 +306,7 @@ function SummaryRow({
 
 const EDGE = SPACE.xxl; // 28
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1 },
   container: { paddingHorizontal: 0, paddingBottom: SPACE.lg },
   form: { flexGrow: 1 },
@@ -407,4 +408,4 @@ const styles = StyleSheet.create({
   footer: { marginTop: 'auto', paddingTop: SPACE.xxl, alignItems: 'center' },
   footerMark: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   footerDot: { width: 10, height: 10, borderRadius: 999 },
-});
+}));

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '../theme';
 import { FONT, WEIGHT } from '../type';
 import { Text } from './Text';
+import { brandSheet } from '../brand';
 
 interface ChipProps {
   label: string;
@@ -29,7 +30,7 @@ export function Chip({ label, selected = false, onPress, disabled, style }: Chip
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   chip: {
     minHeight: 40,
     justifyContent: 'center',
@@ -45,4 +46,4 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   label: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium },
   labelSelected: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium, color: '#fffdf6' },
-});
+}));

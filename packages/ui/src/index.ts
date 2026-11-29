@@ -5,5 +5,7 @@ export * from './components/Banner';
 export * from './components/Field';
 export * from './components/Row';
 export * from './components/Chip';
+export * from './components/Skeleton';
+export * from './brand';
 export * from './theme';
 export * from './type';

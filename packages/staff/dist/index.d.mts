@@ -1,7 +1,8 @@
 import * as react_native from 'react-native';
-import { PressableProps, TextProps, ViewProps } from 'react-native';
-import { TenantContext, BranchOption, StockItem, ApiClient, ItemHistory, UnsentSummary, StaffUser, StaffApp } from '@kiosk/core';
+import { PressableProps, TextProps, ViewProps, StyleProp, ViewStyle } from 'react-native';
+import { TenantContext, BranchOption, StockItem, ApiClient, CategoryOption, ItemHistory, UnsentSummary, StaffUser, StaffApp } from '@kiosk/core';
 export { DecreaseCall } from '@kiosk/core';
+import { ShopBrand } from '@kiosk/ui';
 import * as react_jsx_runtime from 'react/jsx-runtime';
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,11 +27,15 @@ declare const MART: {
     readonly border: "#e8e6db";
     /** Outlined capsules and fields at rest. */
     readonly borderStrong: "#d4d1c4";
-    /** The accent that leads: the counter's amber, so the till and the shop floor read as one product. */
-    readonly fallbackPrimary: "#F08A24";
-    /** A deeper amber for pressed states and text on the wash. */
-    readonly fallbackPrimaryLift: "#D97515";
-    readonly fallbackAccent: "#e8650e";
+    /**
+     * The accent that leads. The shop's own main colour once a shop is open, and the Kiosk green before that or when the
+     * shop has chosen none (see `@kiosk/ui` `brand.ts`). The name is from when it was only ever the fallback.
+     */
+    readonly fallbackPrimary: string;
+    /** A deeper shade of the accent, for pressed states and text on a wash of it. */
+    readonly fallbackPrimaryLift: string;
+    /** The shop's second colour, for highlights. The same as the accent when the shop has not chosen one. */
+    readonly fallbackAccent: string;
     readonly gold: "#f2c438";
     readonly danger: "#b42318";
     readonly dangerSurface: "#fee4e2";
@@ -82,12 +87,9 @@ declare const GUTTER: 20;
  * prop drilling, and an app that never calls the setter keeps the system face it always had.
  */
 /**
- * The UI voice. DM Sans while the Sande More files are the unlicensed demo build (it watermarks every heading); the four
- * `SandeMore_*` families stay loaded in the shell, so switching back is this table alone.
- */
-/**
- * The UI voice: **Sande More**, as asked. Note the files supplied are the DEMO cut, which prints a small "DEMO" glyph
- * after each heading — the licensed build replaces them file for file, with no code change.
+ * The UI voice: Plus Jakarta Sans, a face the apps may ship (SIL Open Font License) and already load in the shell. It
+ * replaced the demo cut of Sande More, which printed its maker's mark on every full stop. The `SandeMore_*` files are
+ * still loaded, so a licensed build could be switched back in this table alone.
  */
 declare const FONT: {
     regular: string;
@@ -293,6 +295,11 @@ type MartPalette = {
     description: string | null;
     heroBanners: string[];
 };
+/**
+ * The colours the staff screens wear for a shop: its saved look, or the colours baked into a white-label build, with
+ * the Kiosk green for a shop that chose nothing or chose a colour the screens cannot be read in.
+ */
+declare function staffBrandFor(tenant: TenantContext | null | undefined): ShopBrand;
 declare function martFromTenant(tenant: TenantContext, extras?: {
     announcement?: string | null;
     businessName?: string | null;
@@ -318,6 +325,17 @@ declare function PressableScale({ children, style, onPressIn, onPressOut, disabl
     scaleTo?: number;
 }): react_jsx_runtime.JSX.Element;
 declare function MartText({ variant, color, style, ...rest }: TextProps & {
+    variant?: TypeScale;
+    color?: string;
+}): react_jsx_runtime.JSX.Element;
+/**
+ * An amount of money, set so the number is what is read: "KES" small and quiet, the shillings at full weight, and cents
+ * only when there are some (see `moneyParts`). Give it `cents`, or `text` for an amount that is already written out;
+ * text that is not an amount is drawn as it is, so a dash or a count can pass through the same place.
+ */
+declare function Money({ cents, text, variant, color, style, ...rest }: Omit<TextProps, 'children'> & {
+    cents?: number;
+    text?: string;
     variant?: TypeScale;
     color?: string;
 }): react_jsx_runtime.JSX.Element;
@@ -408,6 +426,33 @@ declare function Sheet({ visible, onClose, children, title, maxHeight, }: {
     maxHeight?: `${number}%`;
 }): react_jsx_runtime.JSX.Element;
 
+type TicketTone = 'quiet' | 'ok' | 'warn' | 'danger';
+/** A short status on a ticket: the count, the difference, or where the line stands. */
+declare function TicketTag({ label, tone }: {
+    label: string;
+    tone?: TicketTone;
+}): react_jsx_runtime.JSX.Element;
+type TicketCardProps = {
+    title: string;
+    subtitle?: string | null;
+    /** A status in the green head: usually a `TicketTag`. */
+    right?: React.ReactNode;
+    /** The paper stub. Its top edge is the wave. */
+    children?: React.ReactNode;
+    onPress?: () => void;
+    selected?: boolean;
+    disabled?: boolean;
+    dense?: boolean;
+    titleLines?: number;
+    style?: StyleProp<ViewStyle>;
+};
+/**
+ * The ticket shape used across the staff apps: a brand-green head with the name and a status, then a paper stub
+ * whose top edge is a wave. The stub is where the numbers or the next step live, so the card reads name first and
+ * figures second. `dense` is for long count lists; the full size is for a summary card.
+ */
+declare function TicketCard({ title, subtitle, right, children, onPress, selected, disabled, dense, titleLines, style, }: TicketCardProps): react_jsx_runtime.JSX.Element;
+
 /**
  * A customer whose details have been checked — by a person at the shop, or by entering a code sent to their own number.
  *
@@ -487,12 +532,18 @@ type ShelfTileItem = {
     imageUrl?: string | null;
     /** How many are already in the basket. */
     inBasket?: number;
+    /** Catalogue code, shown on the back of a turning card. */
+    sku?: string | null;
+    /** Barcode, shown on the back of a turning card. */
+    barcode?: string | null;
+    /** The shop's name for the unit, when it has one. */
+    unitType?: string | null;
 };
 /**
  * Retail POS product tile: compact media, strong name/price, −/qty/+, clear selected vs out-of-stock.
  * Selection = brand border + check + stepper count. Stock = quiet “Out” under the price — never the same mark.
  */
-declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabled, columns, nameLines, frame, }: {
+declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabled, columns, nameLines, frame, flip, }: {
     item: ShelfTileItem;
     onPress: () => void;
     onAdd?: () => void;
@@ -509,6 +560,12 @@ declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabl
     nameLines?: number;
     /** `rail` fills a fixed-width card in a horizontal row. `grid` shares a column. */
     frame?: 'grid' | 'rail';
+    /**
+     * Offer a second face. A control on the card turns it over the vertical axis; tapping the back turns it face up.
+     * Adding and removing stay on their own controls, so a turn never changes the basket. Off, there is only the
+     * selling face.
+     */
+    flip?: boolean;
 }): react_jsx_runtime.JSX.Element;
 
 interface AuthState {
@@ -621,14 +678,21 @@ type Props$2 = {
     cards?: boolean;
     /** How many tiles share a row. Two leaves room for a photo and a full name. */
     columns?: 2 | 3;
-    /** Lines a tile name may use before it is cut. */
+    /** Lines a tile name may use before it is cut. Zero lets the name wrap in full. */
     nameLines?: number;
     /** Pinned above the shelf when nothing is being searched — the shop's best sellers. */
     featured?: StockItem[];
-    /** Narrow the shelf to one category or department. The server does the narrowing. */
+    /** Departments to offer as chips. Omitted when the shop has none. */
+    categories?: CategoryOption[];
+    /** The department currently narrowing the shelf, or null for the whole shop. */
     categoryId?: string;
+    onCategory?: (id: string | null) => void;
     /** Narrow the shelf to one department (an item type). */
     itemTypeId?: string;
+    /**
+     * Let a card turn over for a closer look (cards only). The turn is its own control; + and − still change the basket.
+     */
+    flipCards?: boolean;
     /** How many of each product are already in the basket, by item id. Cards show the count. */
     inBasket?: Record<string, number>;
     /** Bump this to put the cursor in the search field (the header's "Add item"). */
@@ -659,7 +723,7 @@ type Props$2 = {
  * Finds items by name, code or barcode and hands the one that was tapped or scanned to `onPick`. It reads the shop's
  * items as they are now: a failed read is said to be one, never shown as "no items".
  */
-declare function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters, initialFilter, idle, continuous, scanNote, scanTone, placeholder, cards, columns, nameLines, featured, categoryId, itemTypeId, onPickRect, inBasket, focusSignal, showFilter, showAdd, accent, }: Props$2): react_jsx_runtime.JSX.Element;
+declare function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters, initialFilter, idle, continuous, scanNote, scanTone, placeholder, cards, columns, nameLines, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards, focusSignal, showFilter, showAdd, accent, }: Props$2): react_jsx_runtime.JSX.Element;
 
 /**
  * The server calls that read an item and change its stock, each with a limit on how long the app waits. A change is
@@ -698,6 +762,16 @@ interface TenantEntryScreenProps {
     appTitle: string;
     onTenantResolved: (tenant: TenantContext) => void;
 }
+/**
+ * The way into a shop, for staff. One box takes whatever the person happens to know: the shop's name, its web address,
+ * or their own work email. What they type is read as they type it (`readTyped`), a line under
+ * the box says what will happen, and the choices appear underneath to be tapped. A shop this phone has worked in
+ * before is one tap, with no typing at all.
+ *
+ * The motion has two jobs. Choices arrive with a short rise so the list reads as an answer to the typing, and when a
+ * shop opens its name fills the screen for half a second before the sign-in takes over, so the person sees which shop
+ * they walked into. This screen is seen rarely, which is what earns it that moment.
+ */
 declare function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }: TenantEntryScreenProps): react_jsx_runtime.JSX.Element;
 
 interface PinLoginScreenProps {
@@ -790,20 +864,49 @@ interface StaffSession {
      * session has ended, and false when it did not: the person was asked about unsent sales and chose to stay signed in.
      */
     signOut: () => Promise<boolean>;
+    /**
+     * Asks the server about the shop again (its name, logo, colours, what it may do) and keeps the answer on this phone
+     * under that shop. Called after the owner changes the shop's look, so this phone wears it at once. Never throws; no
+     * answer changes nothing.
+     */
+    refreshShop: () => Promise<void>;
+    /**
+     * Puts the shop's saved colours on this phone now, by drawing the app again from its first screen. The colours are
+     * otherwise taken up at sign-in, so that nothing changes under someone who is working: this is for the person who
+     * has just changed them and asks to see them.
+     */
+    wearLookNow: () => void;
 }
 interface StaffShellProps {
     app: StaffApp;
+    /**
+     * The other apps this build carries beside `app`. Someone who fits any of them gets in; which screens they see is
+     * for the build to decide from their permissions (see `appsThatFit`).
+     */
+    alsoFits?: readonly StaffApp[];
     baseURL: string;
     /** A password beside the PIN (the Cashier and Admin offer it). */
     allowPassword?: boolean;
-    /** This phone works as a till (the Cashier): ask whether it is still a registered one. */
-    isTill?: boolean;
+    /**
+     * This phone works as a till (the Cashier): ask whether it is still a registered one. A build that carries the till
+     * beside other jobs passes a function instead, and only the people it says yes to are asked.
+     */
+    isTill?: boolean | ((user: StaffUser) => boolean);
     /** Saves the sales that were never sent as text the person can keep. Passed by the Cashier. */
     exportUnsent?: () => Promise<void>;
     /** The shop has taken this phone off as a till: the app lets go of what it kept for that shop. Must not throw. */
     onRemoved?: (shopId: string) => void | Promise<void>;
     /** Draws the camera for the pairing QR. Only apps that ship the camera module pass it; the rest type the code. */
     renderScanner?: PairScannerRenderer;
+    /**
+     * Whether this phone keeps the session between launches.
+     *
+     * Off by default, and that is the point: a till, a back-room phone and a clerk's handset are shared, so what one
+     * person leaves on the keychain must not open the app for the next one. An owner's own phone is not shared, so the
+     * Admin app turns this on: the refresh token already in the keychain is spent at launch to pick up where they left
+     * off, with no PIN and no shop search. Signing out still clears it.
+     */
+    rememberSession?: boolean;
     children: (session: StaffSession) => React.ReactNode;
 }
 /**
@@ -811,7 +914,53 @@ interface StaffShellProps {
  * person is from the server, check the app fits them, work out the branch, and only then open the app.
  * The four apps used to carry their own copy of this; they now render their screens inside it.
  */
-declare function StaffShell({ app, baseURL, allowPassword, isTill, exportUnsent, onRemoved, renderScanner, children }: StaffShellProps): react_jsx_runtime.JSX.Element;
+declare function StaffShell({ app, alsoFits, baseURL, allowPassword, isTill, exportUnsent, onRemoved, renderScanner, rememberSession, children }: StaffShellProps): react_jsx_runtime.JSX.Element;
+
+/**
+ * An amount of money, split into the parts a screen sets differently.
+ *
+ * A price is the most-read thing in the app, and most of "KES 455.00" is not the price: the currency is the same on
+ * every line and the cents are nearly always nothing. So the currency is set small and quiet, the shillings carry the
+ * weight, and cents appear only when there are some. Nothing is rounded: an amount with cents always shows them.
+ *
+ * No imports, so node can test it directly.
+ */
+type MoneyParts = {
+    /** "-" for an amount below zero, otherwise empty. */
+    sign: '' | '-';
+    /** "KES". */
+    unit: string;
+    /** Whole shillings with thousands separators: "1,234". */
+    whole: string;
+    /** ".50", or empty when the cents are zero. */
+    cents: string;
+};
+/** The parts of an amount given in cents. Cents that are not a whole number are rounded to the nearest one. */
+declare function moneyParts(cents: number): MoneyParts;
+/**
+ * The parts of an amount that is already written out ("KES 4,385.00"), or null when the text is not one: a dash for
+ * "not known", a count, a sentence. Screens that hold their figures as words use this, so they can set an amount well
+ * without being rewritten to carry numbers.
+ */
+declare function moneyPartsFromText(text: string): MoneyParts | null;
+/** The amount as one plain string, for a screen reader or a line of text: "KES 1,234" or "KES 1,234.50". */
+declare function moneyWords(parts: MoneyParts): string;
+
+/**
+ * The words that greet someone coming back: the time of day, and their first name when the phone knows it.
+ *
+ * The name comes from the people who have signed in on this phone at this shop, never from a guess. On a phone that
+ * does not know who is coming back, the greeting is for no one in particular rather than for the wrong person.
+ *
+ * No imports, so node can test it directly.
+ */
+declare function greetingAt(hour: number): 'Good morning' | 'Good afternoon' | 'Good evening';
+/** The first word of a name, tidied, or empty: an email address, or nothing at all, is not a name to greet by. */
+declare function greetName(name: string | null | undefined): string;
+/** "Good afternoon, Fabian" or just "Good afternoon". */
+declare function greet(hour: number, name?: string | null): string;
+/** What the opening screen says while a returning person's session is picked up. */
+declare function welcomeBack(name?: string | null): string;
 
 /** The counter's typeface, ready for `useFonts`: the same files every staff app is set in. */
 declare const DM_SANS: {
@@ -821,4 +970,4 @@ declare const DM_SANS: {
     DMSans_700Bold: any;
 };
 
-export { BRAND, BranchSelectScreen, CardGloss, DM_SANS, ELEVATION, FONT, type Flight, FlyToCart, GUTTER, Gloss, HAIRLINE, HISTORY_LIMIT, HeroMetric, type ItemFilter, ItemPicker, type ItemSearch, type ItemSearchFailure, JAKARTA, type Kept, type KeptSource, MART, MOTION, MartButton, type MartPalette, MartText, MiniTile, ON_BRAND, type OnFill, type PairScannerProps, type PairScannerRenderer, PinLoginScreen, PressableScale, RADIUS, SETTLE, SHADOW, SPACE, SPRING, type ScannerRenderer, Screen, SectionHead, SetStockScreen, Sheet, ShelfTile, type ShelfTileItem, Sparkline, SpoilsScreen, type StaffBootPhase, type StaffSession, StaffShell, type StaffShellProps, StatTile, TILE, TYPE, TenantEntryScreen, Tile, type UiTypeface, VerifiedBadge, WEIGHT, WeightSheet, WhiteLabelErrorScreen, ZONE, confirmLeavingUnsent, confirmSignOut, confirmSigningOutWithUnsent, describeUnsent, fetchAllocation, fetchFreshItem, fetchHistory, leaveStore, martFromTenant, onFill, postBatchDecrease, postStockIncrease, postWastage, setUiFace, setUiTypeface, tint, useAuthStore, useFlushLoop, useItemSearch, useKept, useStaffAuthNavigation, useStaffBoot, zoneFor };
+export { BRAND, BranchSelectScreen, CardGloss, DM_SANS, ELEVATION, FONT, type Flight, FlyToCart, GUTTER, Gloss, HAIRLINE, HISTORY_LIMIT, HeroMetric, type ItemFilter, ItemPicker, type ItemSearch, type ItemSearchFailure, JAKARTA, type Kept, type KeptSource, MART, MOTION, MartButton, type MartPalette, MartText, MiniTile, Money, type MoneyParts, ON_BRAND, type OnFill, type PairScannerProps, type PairScannerRenderer, PinLoginScreen, PressableScale, RADIUS, SETTLE, SHADOW, SPACE, SPRING, type ScannerRenderer, Screen, SectionHead, SetStockScreen, Sheet, ShelfTile, type ShelfTileItem, Sparkline, SpoilsScreen, type StaffBootPhase, type StaffSession, StaffShell, type StaffShellProps, StatTile, TILE, TYPE, TenantEntryScreen, TicketCard, type TicketCardProps, TicketTag, type TicketTone, Tile, type UiTypeface, VerifiedBadge, WEIGHT, WeightSheet, WhiteLabelErrorScreen, ZONE, confirmLeavingUnsent, confirmSignOut, confirmSigningOutWithUnsent, describeUnsent, fetchAllocation, fetchFreshItem, fetchHistory, greet, greetName, greetingAt, leaveStore, martFromTenant, moneyParts, moneyPartsFromText, moneyWords, onFill, postBatchDecrease, postStockIncrease, postWastage, setUiFace, setUiTypeface, staffBrandFor, tint, useAuthStore, useFlushLoop, useItemSearch, useKept, useStaffAuthNavigation, useStaffBoot, welcomeBack, zoneFor };

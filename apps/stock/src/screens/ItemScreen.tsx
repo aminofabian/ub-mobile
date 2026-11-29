@@ -7,6 +7,7 @@ import { formatKes, formatQty, itemLabel, readFailureWords, type StockItem } fro
 import { fetchFreshItem, GUTTER, MartText, MART, RADIUS, SPACE, tint, onFill, zoneFor } from '@kiosk/staff';
 import { useStockSession } from '../lib/session';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'Item'>;
 
@@ -183,7 +184,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   body: { padding: GUTTER, gap: SPACE.md, paddingBottom: SPACE.xxxl },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper },
   card: {
@@ -222,4 +223,4 @@ const styles = StyleSheet.create({
   },
   off: { backgroundColor: tint(MART.fallbackPrimary, 0.35), borderColor: MART.border },
   pressed: { opacity: 0.85 },
-});
+}));

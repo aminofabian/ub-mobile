@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   cashSuggestions,
@@ -22,8 +22,13 @@ import {
   type CategoryOption,
   type StockItem,
 } from '@kiosk/core';
-import { ItemPicker, MartText, Sheet, type ScannerRenderer } from '@kiosk/staff';
+import { ItemPicker, MartText, Money, moneyParts, moneyWords, type ScannerRenderer } from '@kiosk/staff';
+import { Sheet } from '../components/MotionSheet';
 import { FONT, MART, RADIUS, SHADOW, SPACE, WEIGHT, tint, onFill } from '../theme/mart';
+import { brandSheet } from '@kiosk/ui';
+// The till's own sense of touch, so a tap means the same thing here as it does there.
+import { feel } from '@kiosk/cashier/src/lib/feel';
+import { paidMoment, type PaidMoment } from '../lib/paid-moment';
 
 /** One line of the owner's basket: the product, how many, and what it costs each. */
 type Line = { item: StockItem; units: number; eachCents: number };
@@ -40,12 +45,15 @@ export function SellScreen({
   branchId,
   renderScanner,
   onSold,
+  shopName,
   canCredit = false,
 }: {
   api: ApiClient;
   branchId: string;
   renderScanner?: ScannerRenderer;
   onSold?: (words: string) => void;
+  /** The shop's name, for the head of the receipt. Left out, the receipt has no head. */
+  shopName?: string;
   /** Whether a tab may be opened: the server needs `credits.customers.read` to find the customer. */
   canCredit?: boolean;
 }) {
@@ -128,6 +136,7 @@ export function SellScreen({
 
   /** A tap on the shelf puts one in, or one more of what is already there. */
   const add = useCallback((item: StockItem) => {
+    feel.tap();
     setProblem(null);
     setLines((current) => {
       const at = current.findIndex((line) => line.item.id === item.id);
@@ -143,6 +152,7 @@ export function SellScreen({
   }, []);
 
   const remove = useCallback((item: StockItem) => {
+    feel.select();
     const itemId = item.id;
     setLines((current) =>
       current.flatMap((line) => {
@@ -276,6 +286,7 @@ export function SellScreen({
         code: method === 'cash' ? '' : code.trim().toUpperCase(),
       };
       const said = `Sold ${units} ${units === 1 ? 'item' : 'items'} · ${formatKes(totalCents)}`;
+      feel.success();
       setReceipt(sold);
       setLines([]);
       setPaying(false);
@@ -283,6 +294,7 @@ export function SellScreen({
       setCode('');
       onSold?.(said);
     } catch (error) {
+      feel.error();
       setProblem(error instanceof Error && error.message ? error.message : 'The server did not take the sale.');
     } finally {
       setBusy(false);
@@ -298,6 +310,7 @@ export function SellScreen({
           onPick={add}
           onRemove={remove}
           cards
+          flipCards
           columns={2}
           nameLines={0}
           categories={categories}
@@ -338,7 +351,7 @@ export function SellScreen({
                 {line.units > 1 ? `${line.units} × ` : ''}
                 {line.item.name}
               </MartText>
-              <MartText variant="label">{formatKes(lineCents(line.units, line.eachCents / 100) ?? 0)}</MartText>
+              <Money variant="label" text={formatKes(lineCents(line.units, line.eachCents / 100) ?? 0)} />
               <Pressable
                 onPress={() => remove(line.item)}
                 hitSlop={8}
@@ -357,9 +370,7 @@ export function SellScreen({
           <MartText variant="meta" color={MART.inkQuiet}>
             {units === 0 ? 'Nothing yet' : `${units} ${units === 1 ? 'item' : 'items'}`}
           </MartText>
-          <MartText variant="title" numberOfLines={1} adjustsFontSizeToFit>
-            {formatKes(totalCents)}
-          </MartText>
+          <Money variant="title" numberOfLines={1} text={formatKes(totalCents)} />
         </View>
         <Pressable
           onPress={() => {
@@ -382,7 +393,13 @@ export function SellScreen({
 
       <Sheet visible={receipt !== null} onClose={() => setReceipt(null)} title="Sale taken">
         <View style={styles.sheetBody}>
+          {receipt ? <Paid moment={paidMoment(receipt, kes)} /> : null}
           <View style={styles.paper}>
+            {shopName ? (
+              <MartText variant="label" numberOfLines={1} style={{ textAlign: 'center' }}>
+                {shopName}
+              </MartText>
+            ) : null}
             <MartText variant="shelf" color={MART.inkQuiet} style={styles.paperEyebrow}>
               RECEIPT
             </MartText>
@@ -392,7 +409,7 @@ export function SellScreen({
                   {line.units > 1 ? `${line.units} × ` : ''}
                   {line.name}
                 </MartText>
-                <MartText variant="label">{formatKes(line.cents)}</MartText>
+                <Money variant="label" text={formatKes(line.cents)} />
               </View>
             ))}
             <View style={styles.paperRule} />
@@ -400,15 +417,10 @@ export function SellScreen({
               <MartText variant="title" style={styles.billName}>
                 Total
               </MartText>
-              <MartText variant="title">{formatKes(receipt?.totalCents ?? 0)}</MartText>
+              <Money variant="title" text={formatKes(receipt?.totalCents ?? 0)} />
             </View>
-            <MartText variant="meta" color={MART.inkQuiet}>
-              {receipt?.method === 'cash'
-                ? `Cash${(receipt?.changeCents ?? 0) > 0 ? ` · change ${formatKes(receipt.changeCents)}` : ''}`
-                : `M-Pesa${receipt?.code ? ` · ${receipt.code}` : ''}`}
-            </MartText>
           </View>
-          <Pressable onPress={() => setReceipt(null)} style={({ pressed }) => [styles.confirm, pressed && styles.pressed]}>
+          <Pressable onPress={() => setReceipt(null)} accessibilityRole="button" style={({ pressed }) => [styles.confirm, styles.confirmAlone, pressed && styles.pressed]}>
             <MartText variant="label" color={onFill(MART.fallbackPrimary).primary}>
               Done
             </MartText>
@@ -425,9 +437,7 @@ export function SellScreen({
                   {line.units > 1 ? `${line.units} × ` : ''}
                   {line.item.name}
                 </MartText>
-                <MartText variant="label" numberOfLines={1}>
-                  {formatKes(lineCents(line.units, line.eachCents / 100) ?? 0)}
-                </MartText>
+                <Money variant="label" numberOfLines={1} text={formatKes(lineCents(line.units, line.eachCents / 100) ?? 0)} />
               </View>
             ))}
           </View>
@@ -541,16 +551,14 @@ export function SellScreen({
                     onPress={() => setReceived(String(cents / 100))}
                     style={({ pressed }) => [styles.quickChip, pressed && styles.pressed]}
                   >
-                    <MartText variant="meta" color={MART.inkMuted}>
-                      {formatKes(cents)}
-                    </MartText>
+                    <Money variant="meta" color={MART.inkMuted} text={formatKes(cents)} />
                   </Pressable>
                 ))}
             </View>
           ) : null}
           {method === 'cash' && received.trim() !== '' ? (
             <MartText variant="meta" color={short ? MART.danger : MART.inkMuted}>
-              {short ? `${formatKes(totalCents - receivedCents)} short` : `Change ${formatKes(changeCents)}`}
+              {short ? `${kes(totalCents - receivedCents)} short` : `Change ${kes(changeCents)}`}
             </MartText>
           ) : null}
           {codeProblem || planProblem ? (
@@ -576,7 +584,7 @@ export function SellScreen({
               style={({ pressed }) => [styles.confirm, (busy || short || !plan.ok) && styles.goOff, pressed && styles.pressed]}
             >
               <MartText variant="label" color={busy || short || !plan.ok || (method === 'customer_credit' && !customer) ? MART.inkQuiet : onFill(MART.fallbackPrimary).primary}>
-                {busy ? 'Selling…' : `Take ${formatKes(totalCents)}`}
+                {busy ? 'Selling…' : `Take ${kes(totalCents)}`}
               </MartText>
             </Pressable>
           </View>
@@ -586,7 +594,47 @@ export function SellScreen({
   );
 }
 
-const styles = StyleSheet.create({
+/** An amount inside a sentence or on a button: "KES 50", with cents only when there are some. */
+const kes = (cents: number): string => moneyWords(moneyParts(cents));
+
+/**
+ * The second after a sale: a tick that lands, and the one figure that matters now (see `paidMoment`). The tick settles
+ * once, from just under size; with motion reduced it is simply there. It is the confirmation a customer glances at, so
+ * it is announced to a screen reader as one sentence.
+ */
+function Paid({ moment }: { moment: PaidMoment }) {
+  const landed = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduced) => {
+        if (!live) return;
+        if (reduced) landed.setValue(1);
+        else Animated.timing(landed, { toValue: 1, duration: 260, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+      });
+    return () => {
+      live = false;
+    };
+  }, [landed]);
+  const brand = MART.fallbackPrimary;
+  return (
+    <View style={styles.paid} accessible accessibilityRole="summary" accessibilityLabel={`Sale taken. ${moment.label}: ${moneyWords(moneyParts(moment.cents))}. ${moment.detail}.`}>
+      <Animated.View style={[styles.paidTick, { backgroundColor: brand, opacity: landed, transform: [{ scale: landed.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
+        <Ionicons name="checkmark" size={26} color={onFill(brand).primary} />
+      </Animated.View>
+      <MartText variant="label" color={MART.inkMuted}>
+        {moment.label}
+      </MartText>
+      <Money cents={moment.cents} variant="hero" color={moment.handBack ? MART.fallbackPrimaryLift : MART.ink} style={styles.paidFigure} numberOfLines={1} />
+      <MartText variant="meta" color={MART.inkQuiet}>
+        {moment.detail}
+      </MartText>
+    </View>
+  );
+}
+
+const styles = brandSheet(() => StyleSheet.create({
   nameInput: { fontSize: 18, minWidth: 220 },
   lookup: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8 },
   phoneInput: { fontSize: 22, fontFamily: FONT.semibold, fontWeight: WEIGHT.semibold, color: MART.ink, textAlign: 'center', minWidth: 200, paddingVertical: 4 },
@@ -644,5 +692,11 @@ const styles = StyleSheet.create({
   input: { fontSize: 34, fontFamily: FONT.bold, fontWeight: WEIGHT.bold, color: MART.ink, textAlign: 'center', minWidth: 180, paddingVertical: 4 },
   actions: { flexDirection: 'row', gap: SPACE.sm },
   cancel: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: MART.paperSunken },
+  // The pay sheet's button shares a row (flex: 2). Alone in a column that is measured as no height at all, and the
+  // sheet cut it off at the bottom edge; here it keeps its own height.
+  confirmAlone: { flex: 0, height: 52 },
+  paid: { alignItems: 'center', gap: SPACE.xs, paddingTop: SPACE.sm, paddingBottom: SPACE.md },
+  paidTick: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.sm },
+  paidFigure: { fontSize: 44, lineHeight: 50 },
   confirm: { flex: 2, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: MART.fallbackPrimary },
-});
+}));

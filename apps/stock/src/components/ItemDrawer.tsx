@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ApiClient } from '@kiosk/core';
 import { formatKes, formatQty, itemLabel, readFailureWords, type StockItem } from '@kiosk/core';
 import { fetchFreshItem, MartText, MART, RADIUS, SPACE, tint, onFill, zoneFor } from '@kiosk/staff';
+import { brandSheet } from '@kiosk/ui';
 
 type Loaded =
   | { state: 'loading' }
@@ -146,7 +147,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flexGrow: 0 },
   body: { gap: SPACE.sm, paddingBottom: SPACE.sm },
   waiting: { paddingVertical: SPACE.lg, textAlign: 'center' },
@@ -186,4 +187,4 @@ const styles = StyleSheet.create({
   off: { backgroundColor: tint(MART.ink, 0.06), borderColor: MART.border },
   pressed: { opacity: 0.85 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: RADIUS.md },
-});
+}));

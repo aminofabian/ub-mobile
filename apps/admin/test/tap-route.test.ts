@@ -3,7 +3,7 @@ import test from 'node:test';
 import { tapTab } from '../src/lib/tap-route';
 import { webUrl } from '../src/lib/web-link';
 
-test('a push with nothing in it, which is what the server sends today, opens Today', () => {
+test('a push with nothing in it opens Today', () => {
   for (const data of [undefined, null, {}, [], 'x', 5, { title: 'Sales' }, { kind: 5 }, { kind: '' }]) assert.equal(tapTab(data), 'Today', JSON.stringify(data));
 });
 
@@ -21,6 +21,8 @@ test('a kind the server may add sends the owner to the screen it is about', () =
   assert.equal(tapTab({ kind: 'restock_digest' }), 'Stock');
   assert.equal(tapTab({ kind: 'credit_due' }), 'Credit');
   assert.equal(tapTab({ kind: 'tab_overdue' }), 'Credit');
+  assert.equal(tapTab({ kind: 'grocery.invoice.paid' }), 'Invoices');
+  assert.equal(tapTab({ kind: 'invoice.overdue' }), 'Invoices');
 });
 
 test('the name may come as type, kind wins when both are there, and spacing and case do not matter', () => {

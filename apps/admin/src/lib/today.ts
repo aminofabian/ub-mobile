@@ -4,6 +4,7 @@ import { awaitingCount, type OwnerOrder } from './orders';
 import type { Breakdown } from './payments';
 import type { Pulse } from './pulse';
 import type { SupplierBills } from './supplier-bills';
+import type { SupplierOwed } from './supplies';
 
 /** What one tile on Today shows: the figure, a line under it, and how loudly to say it. */
 export type Tone = 'ok' | 'ask' | 'warn' | 'quiet';
@@ -94,6 +95,15 @@ export function creditView(summary: CreditSummary): TileView {
   const collected = summary.collectedCents !== null && summary.collectedCents > 0 ? `${kesOrDash(summary.collectedCents)} paid today` : null;
   const note = [people, collected].filter((part): part is string => part !== null).join(' · ') || null;
   return { value: kesOrDash(owed), note, tone: owed !== null && owed > 0 ? 'warn' : 'quiet' };
+}
+
+/**
+ * What the shop owes suppliers on deliveries not yet paid in full, with how many suppliers that is. The same figures as
+ * the list under it on Today, so the tile and the list can never disagree.
+ */
+export function suppliersOwedView(owed: { suppliers: readonly SupplierOwed[]; totalCents: number }): TileView {
+  if (owed.suppliers.length === 0) return { value: kesOrDash(0), note: 'Nothing to pay', tone: 'ok' };
+  return { value: kesOrDash(owed.totalCents), note: plural(owed.suppliers.length, 'supplier to pay', 'suppliers to pay'), tone: 'warn' };
 }
 
 /** What the shop owes suppliers: the total of the pending bills, with how many there are underneath. */

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { MART, MOTION, PressableScale, RADIUS, SHADOW, SPACE, tint, onFill, MartText } from '@kiosk/staff';
 import { useLiveInvoices, type LiveInvoice } from '../store/live-invoices-store';
 import { TABULAR_NUMS } from './CashierPrimitives';
+import { brandSheet } from '@kiosk/ui';
 
 function kes(amount: number): string {
   return `KES ${amount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -203,7 +204,7 @@ export function InvoiceBell({ onOpenInvoice }: { onOpenInvoice: (barcodeCode: st
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   // A bordered circle so it reads as a control, not a loose icon — matching the other header buttons.
   tap: {
     width: 48,
@@ -303,4 +304,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyText: { textAlign: 'center', maxWidth: 240 },
-});
+}));

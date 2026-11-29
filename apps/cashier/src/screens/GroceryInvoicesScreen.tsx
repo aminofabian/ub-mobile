@@ -18,6 +18,7 @@ import { normalizeKenyanPhone } from '../lib/phone';
 import { describeInvoiceFailure } from '../lib/till-words';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
 import { usePosStore } from '../store/pos-store';
+import { brandSheet, ListSkeleton } from '@kiosk/ui';
 
 type Props = {
   api: ApiClient;
@@ -352,9 +353,7 @@ export function GroceryInvoicesScreen({ api, navigation }: Props) {
         )}
         ListEmptyComponent={
           first ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={MART.fallbackPrimary} />
-            </View>
+            <ListSkeleton />
           ) : (
             <View style={styles.center}>
               <View style={styles.emptyIcon}>
@@ -384,7 +383,7 @@ export function GroceryInvoicesScreen({ api, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   header: {
     flexDirection: 'row',
@@ -476,4 +475,4 @@ const styles = StyleSheet.create({
   },
   dim: { opacity: 0.55 },
   cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: SPACE.sm, marginTop: SPACE.xs },
-});
+}));

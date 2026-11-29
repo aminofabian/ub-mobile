@@ -6,7 +6,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator, useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { StockItem } from '@kiosk/core';
-import { OrdersScreen, ReceiveOrderScreen, ReceiveScreen } from '@kiosk/orders';
+import { OrderPadScreen, OrdersScreen, ReceiveOrderScreen, ReceiveScreen } from '@kiosk/orders';
 import { FONT, MartText, MART, WEIGHT, type ItemFilter } from '@kiosk/staff';
 import { useStockSession } from '../lib/session';
 import { BatchCountScreen } from '../screens/BatchCountScreen';
@@ -26,6 +26,7 @@ import { SupplyBatchesScreen } from '../screens/SupplyBatchesScreen';
 import { TransferScreen } from '../screens/TransferScreen';
 import { TransfersScreen } from '../screens/TransfersScreen';
 import { WriteOffRoute } from '../screens/WriteOffRoute';
+import { brandSheet } from '@kiosk/ui';
 
 export type StockStackParamList = {
   Dashboard: undefined;
@@ -48,6 +49,8 @@ export type StockStackParamList = {
   StoreRoom: undefined;
   StoreRow: { storeItemId: string };
   StoreToday: undefined;
+  /** The shop's shared list of what has run out and needs ordering. */
+  OrderPad: undefined;
 };
 
 type StockTabParamList = {
@@ -72,7 +75,7 @@ const TAB_ICON: Record<keyof StockTabParamList, keyof typeof Ionicons.glyphMap> 
 /** One stack per tab, so each room keeps its own history and the back button never crosses rooms. */
 function stackFor(tab: keyof StockTabParamList) {
   return function TabStack() {
-    const { api, branchId } = useStockSession();
+    const { api, branchId, branchName, userId, pad } = useStockSession();
     // Screens that pin an action to their foot need the bar's height, or the action sits behind it.
     const tabBarHeight = useBottomTabBarHeight();
     return (
@@ -95,6 +98,9 @@ function stackFor(tab: keyof StockTabParamList) {
             <Stack.Screen name="StoreRoom" component={StoreRoomScreen} options={{ title: 'Store room' }} />
             <Stack.Screen name="StoreRow" component={StoreRowScreen} options={{ title: 'Store room' }} />
             <Stack.Screen name="StoreToday" component={StoreTodayScreen} options={{ title: 'Today' }} />
+            <Stack.Screen name="OrderPad" options={{ title: 'Order pad' }}>
+              {() => <OrderPadScreen api={api} branchId={branchId} branchName={branchName} userId={userId} access={pad} hideTitle />}
+            </Stack.Screen>
           </>
         ) : null}
         {tab === 'HomeTab' || tab === 'ItemsTab' ? (
@@ -214,7 +220,7 @@ export function AppNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   bar: {
     backgroundColor: MART.paperElevated,
     borderTopColor: MART.border,
@@ -223,4 +229,4 @@ const styles = StyleSheet.create({
   barLabel: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium, fontSize: 11 },
   iconWrap: { width: 34, height: 34, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   iconWrapOn: { backgroundColor: MART.fallbackPrimary },
-});
+}));

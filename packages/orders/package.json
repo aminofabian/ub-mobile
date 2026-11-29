@@ -9,11 +9,12 @@
   "types": "./dist/index.d.ts",
   "files": ["dist"],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts --external react --external react-native --external @react-navigation/native",
+    "build": "tsup src/index.ts --format cjs,esm --dts --external react --external react-native --external @react-navigation/native --external @expo/vector-icons",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
     "@kiosk/core": "workspace:*",
     "@kiosk/offline": "workspace:*",
     "@kiosk/ui": "workspace:*",

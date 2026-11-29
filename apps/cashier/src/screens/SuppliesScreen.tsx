@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ApiClient } from '@kiosk/core';
@@ -7,6 +7,7 @@ import { GUTTER, MART, RADIUS, SPACE, tint, MartText } from '@kiosk/staff';
 import { fetchSupplierProducts, fetchSuppliers, type Supplier } from '../api/pos-api';
 import { realSuppliers } from '../lib/supplier-words';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { ListSkeleton } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'Supplies'> & {
   api: ApiClient;
@@ -123,9 +124,7 @@ export function SuppliesScreen({ api, branchId, navigation }: Props) {
         keyboardDismissMode="on-drag"
         ListEmptyComponent={
           all === null ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={MART.fallbackPrimary} />
-            </View>
+            <ListSkeleton />
           ) : (
             <View style={styles.center}>
               <View style={styles.emptyIcon}>

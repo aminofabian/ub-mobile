@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { ApiClient } from '@kiosk/core';
 import { Ionicons } from '@expo/vector-icons';
 import { Field, Notice, OwnerButton, SectionHead, Segmented, type NoticeTone } from '../../components/owner-ui';
+import { useConfirm } from '../../components/confirm';
 import { ActivityIndicator, Pressable } from 'react-native';
 import { VerifiedBadge } from '@kiosk/staff';
 import { readCustomerCard, setCustomerPhoneVerified } from '@kiosk/core';
@@ -17,7 +18,7 @@ import { centsToTyped, kesOrDash } from '../../lib/owner-money';
 import { callUrl, whatsappUrl } from '../../lib/phone';
 import { judgePayment, recordPayment, type PaymentOutcome, type PaymentTools } from '../../lib/record-payment';
 import { useLoaded } from '../../lib/use-loaded';
-import { GUTTER, HAIRLINE, MART, RADIUS, SHADOW, SPACE, tint } from '../../theme/mart';
+import { GUTTER, MART, RADIUS, SPACE, tint } from '../../theme/mart';
 import { Appear, MartText } from '../../theme/mart-ui';
 
 type Props = {
@@ -66,6 +67,7 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
   const working = useRef<'send' | 'check' | null>(null);
   /** Shut while the "Record this payment?" question is on screen, so a second tap cannot put up a second one. */
   const asking = useMemo(createGate, []);
+  const confirm = useConfirm();
 
   // A payment is on its way, or the tab is being looked at for one: leaving now would hide what happened to it.
   useEffect(
@@ -73,10 +75,13 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
       navigation.addListener('beforeRemove', (event) => {
         if (working.current === null) return;
         event.preventDefault();
-        Alert.alert(
-          working.current === 'send' ? 'Still recording' : 'Still checking',
-          'Wait for the answer first, so you know what became of the payment.'
-        );
+        setNotice({
+          tone: 'warn',
+          text:
+            working.current === 'send'
+              ? 'Still recording the payment. Wait for the answer so you know it landed.'
+              : 'Still checking the tab. Wait for the answer so you know what became of the payment.',
+        });
       }),
     [navigation]
   );
@@ -142,7 +147,7 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
     void balance.reload();
   };
 
-  const record = () => {
+  const record = async () => {
     if (working.current !== null || doubt !== null || recallDoubt(memoryKey) !== null) return;
     if (!asking.enter()) return;
     const check = checkPayment(owed, typed);
@@ -153,22 +158,15 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
     }
     setAmountError(null);
     const words = confirmPaymentWords({ name, paidCents: check.cents, channel, owedAfterCents: owed - check.cents });
-    const done = () => asking.leave();
-    Alert.alert(
-      words.title,
-      words.message,
-      [
-        { text: 'Not yet', style: 'cancel', onPress: done },
-        {
-          text: 'Record payment',
-          onPress: () => {
-            done();
-            void send();
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: done }
-    );
+    const yes = await confirm({
+      title: words.title,
+      message: words.message,
+      confirmLabel: 'Record payment',
+      cancelLabel: 'Not yet',
+      icon: 'cash-outline',
+    });
+    asking.leave();
+    if (yes) void send();
   };
 
   const call = () => void openLink(callUrl(phone), `This phone cannot make calls. The number is ${phone ?? 'not known'}.`);
@@ -311,7 +309,7 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
           <Notice tone="ok">Nothing is owed on this tab.</Notice>
         ) : (
           <View style={styles.form}>
-            <SectionHead accent={MART.fallbackPrimary}>Record a payment</SectionHead>
+            <SectionHead>Record a payment</SectionHead>
             <Field
               icon="cash-outline"
               label="Amount paid (KES)"
@@ -347,7 +345,7 @@ export function OwnerCreditTabScreen({ api, shopName, host, customerId, name, ow
                 editable={!busy && doubt === null}
               />
             ) : null}
-            <OwnerButton label="Record payment" busy={busy} disabled={doubt !== null} onPress={record} />
+            <OwnerButton label="Record payment" busy={busy} disabled={doubt !== null} onPress={() => void record()} />
             <MartText variant="meta" color={MART.inkQuiet}>
               This lowers what {name} owes. Cash or M-Pesa that has already been paid to you is what belongs here.
             </MartText>
@@ -397,10 +395,10 @@ const styles = StyleSheet.create({
   owed: {
     gap: SPACE.sm,
     padding: SPACE.xl,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    borderWidth: 1,
+    borderColor: MART.border,
   },
   owedHead: {
     flexDirection: 'row',
@@ -417,9 +415,9 @@ const styles = StyleSheet.create({
   form: {
     gap: SPACE.md,
     padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    borderWidth: 1,
+    borderColor: MART.border,
   },
 });

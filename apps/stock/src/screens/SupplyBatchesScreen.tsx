@@ -9,6 +9,7 @@ import { shortDate } from '../lib/dates';
 import { useStockSession } from '../lib/session';
 import { batchTitle, sourceWords, statusWords, type SupplyBatch, type SupplyStatus } from '../lib/supply-batches';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'Batches'>;
 
@@ -129,7 +130,7 @@ export function SupplyBatchesScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   pad: { padding: GUTTER },
   chips: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GUTTER, paddingTop: SPACE.md, gap: SPACE.xs },
@@ -149,4 +150,4 @@ const styles = StyleSheet.create({
   pct: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: tint(MART.fallbackPrimary, 0.12) },
   problem: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, margin: GUTTER, padding: SPACE.sm, borderRadius: RADIUS.md, backgroundColor: tint(MART.danger, 0.06) },
   empty: { textAlign: 'center', padding: SPACE.xl, lineHeight: 19 },
-});
+}));

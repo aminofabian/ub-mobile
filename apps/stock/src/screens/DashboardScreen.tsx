@@ -20,6 +20,7 @@ import { heldBy, progressOf } from '../lib/stock-take';
 import { heldWords, signOutWords } from '../lib/take-words';
 import { takeKeeperFor, unsentCount } from '../lib/take-store';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'Dashboard'>;
 
@@ -138,7 +139,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export function DashboardScreen({ navigation }: Props) {
-  const { api, branchId, branchName, tenantId, userId, shopName, signOut, mayWrite, mayCount, mayClose, mayMove } =
+  const { api, branchId, branchName, tenantId, userId, shopName, signOut, mayWrite, mayCount, mayClose, mayMove, leave, pad } =
     useStockSession();
   const keeper = useMemo(() => takeKeeperFor(tenantId), [tenantId]);
   const kept = useKept(keeper);
@@ -231,6 +232,18 @@ export function DashboardScreen({ navigation }: Props) {
   });
 
   const supplierActions: Action[] = [
+    // What has run out, noted for whoever places the orders. Offered to anyone the shop lets see the pad.
+    ...(pad.read || pad.write || pad.manage
+      ? [
+          {
+            key: 'order-pad',
+            icon: 'clipboard-outline' as const,
+            title: 'Order pad',
+            subtitle: 'Note what has run out',
+            onPress: () => navigation.navigate('OrderPad'),
+          },
+        ]
+      : []),
     {
       key: 'orders',
       icon: 'storefront-outline',
@@ -373,6 +386,14 @@ export function DashboardScreen({ navigation }: Props) {
         ))}
       </View>
 
+      {leave ? (
+        <Pressable accessibilityRole="button" onPress={leave.go} style={({ pressed }) => [styles.signOut, pressed && styles.actionPressed]}>
+          <MartText variant="label" color={MART.ink}>
+            {leave.label}
+          </MartText>
+        </Pressable>
+      ) : null}
+
       <Pressable
         accessibilityRole="button"
         onPress={confirmSignOut}
@@ -386,7 +407,7 @@ export function DashboardScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   content: { paddingBottom: 96, gap: SPACE.lg },
   hero: {
@@ -491,4 +512,4 @@ const styles = StyleSheet.create({
     borderColor: MART.border,
     alignItems: 'center',
   },
-});
+}));

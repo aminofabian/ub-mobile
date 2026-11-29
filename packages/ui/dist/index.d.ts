@@ -1,5 +1,5 @@
 import * as react_jsx_runtime from 'react/jsx-runtime';
-import { ViewStyle, TextStyle, TextProps, TextInputProps } from 'react-native';
+import { ViewStyle, TextStyle, TextProps, TextInputProps, StyleProp } from 'react-native';
 import React from 'react';
 
 interface ButtonProps {
@@ -67,15 +67,69 @@ interface ChipProps {
 declare function Chip({ label, selected, onPress, disabled, style }: ChipProps): react_jsx_runtime.JSX.Element;
 
 /**
- * The shared worker-app theme, re-skinned to the "mart" design system (the clean, airy look the Admin
- * app wears). Keys are unchanged so every `@kiosk/ui` consumer — Cashier, Grocery, Stock and the shared
- * sign-in / stock / order screens — picks up the new look without a rewrite. For richer tokens (the type
- * scale, zones, onFill) import from `@kiosk/staff` (`MART`, `TYPE`, `Screen`, `Tile`, `MartButton`).
+ * The shape of a list while it is being read: a few rows of grey bones where the real rows will land.
+ *
+ * A spinner in the middle of a blank page says only "wait". Bones say what is coming and hold the page still, so the
+ * rows arrive where the eye already is. They breathe slowly so the page reads as working; with motion reduced they are
+ * still. A screen reader is told once that the list is loading and is not walked through the bones.
  */
+declare function ListSkeleton({ rows, leading, style }: {
+    rows?: number;
+    leading?: boolean;
+    style?: StyleProp<ViewStyle>;
+}): react_jsx_runtime.JSX.Element;
+
+/**
+ * The colours of the shop this phone is working in.
+ *
+ * Every staff screen draws its accent from one of three palettes (`MART` in `@kiosk/staff`, `theme` here, the Grocery
+ * counter's own). Their accent entries read this value, so a shop's colours reach every screen from one place. It is
+ * set by the sign-in shell before any screen of the shop is drawn, and it does not change under someone who is working.
+ *
+ * No imports: a palette may read it while its own module is still loading, and node can test it directly.
+ */
+type ShopBrand = {
+    /** Buttons, headers, the active tab. */
+    primary: string;
+    /** A deeper shade of `primary`, for pressed states and for words on a wash of it. */
+    primaryDeep: string;
+    /** The second colour, for highlights. */
+    accent: string;
+};
+/** What a shop wears when its owner has chosen nothing: the staff apps' own green. */
+declare const KIOSK_BRAND: ShopBrand;
+/** A colour moved part of the way to black (`toward` 0) or white (`toward` 255). */
+declare function shade(hex: string, toward: 0 | 255, amount: number): string;
+/**
+ * The brand a shop's saved look gives the staff screens.
+ *
+ * Staff screens write words and draw icons in the main colour straight onto the cream ground, so a main colour that
+ * does not reach 3:1 against it would make them vanish: that shop keeps the Kiosk green. A second colour that is
+ * missing or malformed follows the main one.
+ */
+declare function brandFromLook(look: {
+    primaryColor?: unknown;
+    accentColor?: unknown;
+} | null | undefined): ShopBrand;
+/** The brand in use now. */
+declare function shopBrand(): ShopBrand;
+/** Counts changes of brand, so something built from the brand knows when to be built again. */
+declare function shopBrandVersion(): number;
+/** Puts a brand on. Returns whether anything changed. Null takes it off again. */
+declare function wearShopBrand(brand: ShopBrand | null): boolean;
+/**
+ * A style sheet that holds the shop's colours.
+ *
+ * A style sheet is normally built once, when its file loads, which is before anyone has chosen a shop. This builds it
+ * the first time a style is read and again whenever the brand has changed since, so `styles.button` is always in the
+ * colours of the shop that is open. Screens use it exactly as they use a plain sheet.
+ */
+declare function brandSheet<T extends object>(build: () => T): T;
+
 declare const theme: {
     readonly colors: {
-        readonly primary: "#F08A24";
-        readonly primaryDark: "#D97515";
+        readonly primary: string;
+        readonly primaryDark: string;
         /** The ground of every screen: the counter's warm cream. */
         readonly background: "#FBF7F1";
         /** Cards and fields: pure white, set apart by a hairline, not a shadow. */
@@ -114,8 +168,9 @@ type Theme = typeof theme;
  * well, so one switch at start-up changes both the shared components and the plain ones.
  */
 /**
- * The UI voice. DM Sans while the Sande More files are the unlicensed demo build (it watermarks every heading); the four
- * `SandeMore_*` families stay loaded in the shell, so switching back is this table alone.
+ * The UI voice: Plus Jakarta Sans, a face the apps may ship (SIL Open Font License) and already load in the shell. It
+ * replaced the demo cut of Sande More, which printed its maker's mark on every full stop. The `SandeMore_*` files are
+ * still loaded, so a licensed build could be switched back in this table alone.
  */
 declare const FONT: {
     regular: string;
@@ -138,4 +193,4 @@ declare function resetUiFont(): void;
  */
 declare const WEIGHT: Record<'regular' | 'medium' | 'semibold' | 'bold' | 'black', '400' | '500' | '600' | '700' | '800'>;
 
-export { Banner, type BannerTone, Button, Card, Chip, FONT, Field, Row, Text, type Theme, WEIGHT, resetUiFont, setUiFont, theme };
+export { Banner, type BannerTone, Button, Card, Chip, FONT, Field, KIOSK_BRAND, ListSkeleton, Row, type ShopBrand, Text, type Theme, WEIGHT, brandFromLook, brandSheet, resetUiFont, setUiFont, shade, shopBrand, shopBrandVersion, theme, wearShopBrand };

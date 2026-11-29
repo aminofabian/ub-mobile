@@ -34,6 +34,37 @@
         {
           "color": "#28a745"
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan barcodes when counting stock, and take photos of the products you sell.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": ["peripheral", "central"],
+          "bluetoothAlwaysPermission": "Allow Kiosk to connect to your Bluetooth receipt printer."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Scan barcodes when counting stock, and take photos of the products you sell.",
+          "photosPermission": "Choose product photos from your library.",
+          "microphonePermission": false
+        }
       ]
     ],
     "extra": {

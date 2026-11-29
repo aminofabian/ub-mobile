@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, TextI
 import { Ionicons } from '@expo/vector-icons';
 import { classifyWrite, formatQty, parseQty, qtyProblemWords, readFailureWords } from '@kiosk/core';
 import { fetchSupplierItemLinks, fetchSuppliers } from '@kiosk/orders';
-import { GUTTER, MartText, MART, RADIUS, Sheet, SPACE, tint, onFill, useKept } from '@kiosk/staff';
+import { GUTTER, MartText, MART, RADIUS, Sheet, SPACE, TicketCard, TicketTag, tint, onFill, useKept } from '@kiosk/staff';
 import { itemIdsOf, suppliersForCounting, type SupplierChoice } from '../lib/supplier-scope';
 import type { BannerTone } from '@kiosk/ui';
 import { closeTake, fetchActiveTake, fetchTake, findByCode, isAlreadyOpen, startTake } from '../api/stock-api';
@@ -30,6 +30,7 @@ import {
 } from '../lib/stock-take';
 import { scopeKeeperFor, takeKeeperFor } from '../lib/take-store';
 import { closeBlockedWords, differenceWords, FILTERS, heldWords, problemWords, typeFailureWords } from '../lib/take-words';
+import { brandSheet } from '@kiosk/ui';
 
 type Stage =
   | { name: 'loading' }
@@ -51,8 +52,6 @@ function subtitleFor(row: TakeRow): string {
   const parts: string[] = [];
   if (row.line.aisle) parts.push(row.line.aisle);
   if (row.line.sku) parts.push(row.line.sku);
-  if (row.line.systemUnits !== null) parts.push(`System ${formatQty(row.line.systemUnits)}`);
-  if (row.difference !== null && row.difference !== 0) parts.push(`Difference ${differenceWords(row.difference, formatQty)}`);
   if (row.problem) parts.push(problemWords(row.problem));
   else if (row.unsent) parts.push('Not sent yet');
   else if (row.kind === 'confirmed') parts.push('Confirmed by a manager');
@@ -679,30 +678,34 @@ export function StockTakeScreen() {
           const counted = row.units !== null;
           const tone = row.problem ? 'danger' : row.unsent ? 'warn' : row.kind === 'confirmed' ? 'ok' : 'quiet';
           return (
-            <Pressable
+            <TicketCard
+              dense
+              title={row.line.name}
+              subtitle={subtitleFor(row)}
+              selected={editing === row.line.id}
               onPress={() => beginEntry(row.line.id)}
               disabled={!open || !mayCount || row.kind === 'confirmed'}
-              accessibilityRole="button"
-              accessibilityLabel={`${row.line.name}, ${counted ? `counted ${formatQty(row.units ?? 0)}` : 'to count'}`}
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+              right={<TicketTag label={counted ? formatQty(row.units ?? 0) : 'To count'} tone={tone} />}
             >
-              <View style={styles.rowBody}>
-                <MartText variant="label" numberOfLines={1}>
-                  {row.line.name}
-                </MartText>
-                <MartText variant="meta" color={MART.inkQuiet} numberOfLines={1}>
-                  {subtitleFor(row)}
-                </MartText>
+              <View style={styles.ticketFigures}>
+                <View style={styles.ticketFigure}>
+                  <MartText variant="shelf" color={MART.inkQuiet}>SYSTEM</MartText>
+                  <MartText variant="label">{row.line.systemUnits === null ? '—' : formatQty(row.line.systemUnits)}</MartText>
+                </View>
+                <View style={styles.ticketFigure}>
+                  <MartText variant="shelf" color={MART.inkQuiet}>COUNTED</MartText>
+                  <MartText variant="label">{counted ? formatQty(row.units ?? 0) : '—'}</MartText>
+                </View>
+                {row.difference !== null && row.difference !== 0 ? (
+                  <View style={styles.ticketFigure}>
+                    <MartText variant="shelf" color={MART.inkQuiet}>DIFFERENCE</MartText>
+                    <MartText variant="label" color={row.difference < 0 ? MART.danger : MART.success}>
+                      {differenceWords(row.difference, formatQty)}
+                    </MartText>
+                  </View>
+                ) : null}
               </View>
-              <View style={[styles.figure, tone === 'danger' && styles.figureDanger, tone === 'warn' && styles.figureWarn, tone === 'ok' && styles.figureOk]}>
-                <MartText
-                  variant="label"
-                  color={tone === 'danger' ? MART.danger : tone === 'warn' ? MART.warning : tone === 'ok' ? MART.success : MART.inkQuiet}
-                >
-                  {counted ? formatQty(row.units ?? 0) : 'To count'}
-                </MartText>
-              </View>
-            </Pressable>
+            </TicketCard>
           );
         }}
       />
@@ -889,7 +892,7 @@ export function StockTakeScreen() {
   }
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   body: { flex: 1, padding: GUTTER, gap: SPACE.md, backgroundColor: MART.paper },
   centre: { alignItems: 'center', justifyContent: 'center' },
@@ -994,7 +997,9 @@ const styles = StyleSheet.create({
   },
   entryInput: { flex: 1, fontSize: 40, fontWeight: '700', color: MART.ink, textAlign: 'center', paddingVertical: 6 },
 
-  list: { padding: GUTTER, paddingTop: SPACE.sm, gap: 6, paddingBottom: 120 },
+  list: { padding: GUTTER, paddingTop: SPACE.sm, gap: SPACE.sm, paddingBottom: 120 },
+  ticketFigures: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.lg },
+  ticketFigure: { flex: 1, gap: 1 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1028,4 +1033,4 @@ const styles = StyleSheet.create({
   },
   off: { backgroundColor: tint(MART.fallbackPrimary, 0.35), borderColor: MART.border },
   pressed: { opacity: 0.85 },
-});
+}));

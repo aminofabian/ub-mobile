@@ -20,7 +20,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { Text, theme } from '@kiosk/ui';
+import { Text, theme, wearShopBrand } from '@kiosk/ui';
 import {
   APP_NAMES,
   checkTillRegistration,
@@ -40,8 +40,10 @@ import {
   loadKnownStaff,
   parseTenantDeepLink,
   rememberStaff,
+  revalidateActive,
   removeKnownStaff,
   requestTillAccess,
+  restoreStaffSession,
   shiftsAreDisabled,
   type ApiClient,
   type BranchOption,
@@ -51,7 +53,7 @@ import {
   type StaffUser,
   type TenantContext,
 } from '@kiosk/core';
-import { MART } from '../theme/mart';
+import { MART, staffBrandFor } from '../theme/mart';
 import { useStaffBoot } from '../hooks/useStaffBoot';
 import { enterApp, enterBranch, type EntryQuestions, type EntryStage } from '../lib/entry';
 import { describeEntryNotice, type NoticeActionId, type NoticeStage } from '../lib/notices';
@@ -64,6 +66,8 @@ import { PairScreen, type PairScannerRenderer } from './PairScreen';
 import { SignInScreen, type SignedInDetails } from './SignInScreen';
 import { TenantEntryScreen } from './TenantEntryScreen';
 import { WhiteLabelErrorScreen } from './WhiteLabelErrorScreen';
+import { OpeningScreen } from './OpeningScreen';
+import { welcomeBack } from '../lib/welcome';
 
 /** What an app gets once the person is signed in, fits the app, and is at a branch. */
 export interface StaffSession {
@@ -79,21 +83,50 @@ export interface StaffSession {
    * session has ended, and false when it did not: the person was asked about unsent sales and chose to stay signed in.
    */
   signOut: () => Promise<boolean>;
+  /**
+   * Asks the server about the shop again (its name, logo, colours, what it may do) and keeps the answer on this phone
+   * under that shop. Called after the owner changes the shop's look, so this phone wears it at once. Never throws; no
+   * answer changes nothing.
+   */
+  refreshShop: () => Promise<void>;
+  /**
+   * Puts the shop's saved colours on this phone now, by drawing the app again from its first screen. The colours are
+   * otherwise taken up at sign-in, so that nothing changes under someone who is working: this is for the person who
+   * has just changed them and asks to see them.
+   */
+  wearLookNow: () => void;
 }
 
 export interface StaffShellProps {
   app: StaffApp;
+  /**
+   * The other apps this build carries beside `app`. Someone who fits any of them gets in; which screens they see is
+   * for the build to decide from their permissions (see `appsThatFit`).
+   */
+  alsoFits?: readonly StaffApp[];
   baseURL: string;
   /** A password beside the PIN (the Cashier and Admin offer it). */
   allowPassword?: boolean;
-  /** This phone works as a till (the Cashier): ask whether it is still a registered one. */
-  isTill?: boolean;
+  /**
+   * This phone works as a till (the Cashier): ask whether it is still a registered one. A build that carries the till
+   * beside other jobs passes a function instead, and only the people it says yes to are asked.
+   */
+  isTill?: boolean | ((user: StaffUser) => boolean);
   /** Saves the sales that were never sent as text the person can keep. Passed by the Cashier. */
   exportUnsent?: () => Promise<void>;
   /** The shop has taken this phone off as a till: the app lets go of what it kept for that shop. Must not throw. */
   onRemoved?: (shopId: string) => void | Promise<void>;
   /** Draws the camera for the pairing QR. Only apps that ship the camera module pass it; the rest type the code. */
   renderScanner?: PairScannerRenderer;
+  /**
+   * Whether this phone keeps the session between launches.
+   *
+   * Off by default, and that is the point: a till, a back-room phone and a clerk's handset are shared, so what one
+   * person leaves on the keychain must not open the app for the next one. An owner's own phone is not shared, so the
+   * Admin app turns this on: the refresh token already in the keychain is spent at launch to pick up where they left
+   * off, with no PIN and no shop search. Signing out still clears it.
+   */
+  rememberSession?: boolean;
   children: (session: StaffSession) => React.ReactNode;
 }
 
@@ -101,10 +134,15 @@ type Stage =
   | { name: 'signin' }
   | { name: 'checking' }
   | { name: 'signing_out' }
+  | { name: 'restoring' }
   | { name: 'pairing' }
   | Exclude<EntryStage, { name: 'signed_out' }>;
 
 const SESSION_ENDED = 'You were signed out. Sign in again.';
+/** The server refused the session this phone kept. Said plainly, and never as a failure of the person's password. */
+const SESSION_EXPIRED = 'Your session has ended. Sign in again to pick up where you left off.';
+/** No answer from the shop. Being unreachable is not being signed out, so the session is not thrown away for it. */
+const RESTORE_UNREACHABLE = 'Could not reach your shop just now. Sign in when the connection is back.';
 
 /** The shop that is open now, by its slug, which does not change when its id goes from provisional to confirmed. */
 function openShop(): string | undefined {
@@ -116,7 +154,7 @@ function openShop(): string | undefined {
  * person is from the server, check the app fits them, work out the branch, and only then open the app.
  * The four apps used to carry their own copy of this; they now render their screens inside it.
  */
-export function StaffShell({ app, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, children }: StaffShellProps) {
+export function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, rememberSession = false, children }: StaffShellProps) {
   // UI type is the device face (SF Pro / Roboto) — same as the soft POS mockups. Custom faces stay
   // loaded only for leftover call sites that still name them. If loading fails, nothing breaks.
   const [fontsLoaded, fontsError] = useFonts({
@@ -145,11 +183,15 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
   const { tenant, setTenant, setBranch, setEmail, setAuthenticated, reset } = useAuthStore();
   // The stage as the code that reacts to a late answer or a link sees it. Set together with the state (see `go`), so
   // there is no render in between in which they could still find the old one.
-  const stageRef = useRef<Stage>({ name: 'signin' });
+  //
+  // A phone that keeps its session opens on `restoring`, not on the sign-in screen: the shop this phone already knows
+  // is picked up before anything is drawn, so a returning owner never sees a PIN pad flash past on the way in.
+  const opening: Stage = rememberSession ? { name: 'restoring' } : { name: 'signin' };
+  const stageRef = useRef<Stage>(opening);
   const { phase, setPhase, bootError, retry } = useStaffBoot(baseURL, setTenant, (url) =>
     mayFollowShopLink(stageRef.current.name, parseTenantDeepLink(url), useAuthStore.getState().tenant)
   );
-  const [stage, setStage] = useState<Stage>({ name: 'signin' });
+  const [stage, setStage] = useState<Stage>(opening);
   const [banner, setBanner] = useState<string | null>(null);
   const [known, setKnown] = useState<KnownStaff[]>([]);
   const [platform, setPlatform] = useState<PlatformConfig | null>(null);
@@ -161,6 +203,19 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
   const go = useCallback((next: Stage) => {
     stageRef.current = next;
     setStage(next);
+  }, []);
+
+  // The shop's colours go on before any of its screens is drawn, and stay as they are while someone is signed in: a
+  // look that changes under a cashier mid-sale would repaint half a screen. A new look is taken up at the next
+  // sign-in, at the next launch, or when the person who changed it asks (`wearLookNow`).
+  const wornFor = useRef<string | null>(null);
+  const [lookEpoch, setLookEpoch] = useState(0);
+  if (stage.name !== 'ready' || wornFor.current !== (tenant?.slug ?? null)) {
+    wearShopBrand(phase === 'tenant' ? null : staffBrandFor(tenant));
+    wornFor.current = tenant?.slug ?? null;
+  }
+  const wearLookNow = useCallback(() => {
+    if (wearShopBrand(staffBrandFor(useAuthStore.getState().tenant))) setLookEpoch((epoch) => epoch + 1);
   }, []);
 
   const canChangeStore = !getEmbeddedTenantSlug();
@@ -189,15 +244,21 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
     [baseURL, go, setAuthenticated]
   );
 
-  // The app does not pick up a session from before it started: the person signs in. So it does not keep one
-  // either. A phone that was killed, crashed or ran flat with someone signed in would otherwise hold their
-  // session, and its month-long refresh token, until the next sign-in.
+  // A phone that does not keep its session does not pick one up from before it started either: the person signs in.
+  // A phone that was killed, crashed or ran flat with someone signed in would otherwise hold their session, and its
+  // month-long refresh token, until the next sign-in. The Admin app is an owner's own phone and keeps it; the till,
+  // the back room and the clerk's handset do not, because the next person to hold them is not the same person.
   const coldStart = useRef(true);
+  /** Whether this launch has already tried to pick up a kept session. Once is all it gets. */
+  const restoreTried = useRef(false);
+  /** The first name of whoever last signed in on this phone at this shop, for the welcome while their session is picked up. */
+  const [returningName, setReturningName] = useState<string | null>(null);
   useEffect(() => {
     if (!tenantSlug || !coldStart.current) return;
     coldStart.current = false;
+    if (rememberSession) return;
     void endSession(baseURL).catch(() => undefined);
-  }, [tenantSlug, baseURL]);
+  }, [tenantSlug, baseURL, rememberSession]);
 
   useEffect(() => {
     let alive = true;
@@ -212,13 +273,15 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
   // A different shop starts from nothing: the sign-in and branch on screen belonged to the old one.
   useEffect(() => {
     attempt.current += 1;
-    go({ name: 'signin' });
+    // On a phone that keeps its session, the first shop of a launch waits on `restoring` until the kept session has
+    // been tried (below), so the sign-in screen does not flash past a person who is about to be let straight in.
+    go(rememberSession && tenantSlug && !restoreTried.current ? { name: 'restoring' } : { name: 'signin' });
     setBanner(null);
     setAuthenticated(false);
     // The people and the unsent sales on screen belonged to the shop that was left.
     setKnown([]);
     setUnsent(0);
-  }, [tenantSlug, go, setAuthenticated]);
+  }, [tenantSlug, go, setAuthenticated, rememberSession]);
 
   useEffect(() => {
     if (!tenantId || stage.name !== 'signin') return;
@@ -249,10 +312,12 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
   const questions = useCallback(
     (id: string): EntryQuestions => ({
       app,
+      ...(alsoFits && alsoFits.length > 0 ? { alsoFits } : {}),
       loadMe: () => fetchMe(api),
       loadBranches: () => fetchBranches(baseURL),
       ...(isTill
         ? {
+            ...(typeof isTill === 'function' ? { usesTill: isTill } : {}),
             checkTill: (branchId: string) => checkTillRegistration(api, id, branchId),
             askTillAccess: async (branchId: string) => {
               const deviceKey = await getOrCreateTillDeviceId(id);
@@ -264,7 +329,7 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
           }
         : {}),
     }),
-    [api, app, baseURL, isTill]
+    [api, app, alsoFits, baseURL, isTill]
   );
 
   const arrive = useCallback(
@@ -306,6 +371,56 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
     const next = await enterApp(questions(shop.businessId));
     if (wantsEntryAnswer({ attempt: mine, shop: shop.slug }, { attempt: attempt.current, shop: openShop() })) arrive(next);
   }, [arrive, go, questions]);
+
+  /**
+   * Picking up where the person left off, once per launch.
+   *
+   * No PIN and nothing to tap: the refresh token this phone kept for the shop is spent, and the ordinary entry checks
+   * (who is this, does this app fit them, which branch) run exactly as they do after a sign-in. Every ending is said
+   * in words, and only one of them is a failure of the session: a shop that could not be reached leaves the session
+   * alone so the next launch is still a returning one.
+   */
+  useEffect(() => {
+    if (!rememberSession || !tenant || restoreTried.current) return;
+    restoreTried.current = true;
+    let alive = true;
+    void loadKnownStaff(tenant.businessId)
+      .then((people) => {
+        if (alive) setReturningName(people[0]?.name ?? null);
+      })
+      .catch(() => undefined);
+    void (async () => {
+      const outcome = await restoreStaffSession(baseURL, tenant);
+      if (!alive) return;
+      if (outcome === 'restored') {
+        void enter();
+        return;
+      }
+      if (outcome === 'expired') setBanner(SESSION_EXPIRED);
+      else if (outcome === 'offline') setBanner(RESTORE_UNREACHABLE);
+      go({ name: 'signin' });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [rememberSession, tenant, baseURL, enter, go]);
+
+  const refreshShop = useCallback(async () => {
+    const before = useAuthStore.getState().tenant;
+    if (!before) return;
+    const result = await revalidateActive(baseURL, { audience: 'staff' }).catch(() => null);
+    const now = useAuthStore.getState().tenant;
+    // Kept only for the shop that asked: an answer that lands after a change of shop belongs to the old one.
+    if (result?.kind === 'found' && now && now.slug === before.slug && result.store.slug === now.slug) setTenant(result.store);
+  }, [baseURL, setTenant]);
+
+  // What the phone holds about the shop (its look above all) is a copy, shown at once and then checked: each time
+  // someone gets in, the server is asked again in the background, so a look the owner changed on another phone or on
+  // the web arrives without anyone signing out.
+  const entered = stage.name === 'ready';
+  useEffect(() => {
+    if (entered) void refreshShop();
+  }, [entered, refreshShop]);
 
   const choose = useCallback(
     async (user: StaffUser, branch: BranchOption) => {
@@ -403,12 +518,24 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
 
   switch (stage.name) {
     case 'checking':
+    case 'restoring':
+      // The shop's own front: its colour, its mark, and a word for whoever is coming in. It is on screen only for as
+      // long as the check takes; nothing is held back to show it.
+      return (
+        <OpeningScreen
+          shopName={shopName ?? 'your shop'}
+          logoUrl={typeof tenant.branding?.logoUrl === 'string' ? tenant.branding.logoUrl : null}
+          headline={stage.name === 'restoring' ? welcomeBack(returningName) : `Opening ${shopName ?? 'your shop'}`}
+          detail={stage.name === 'restoring' ? `Opening ${shopName ?? 'your shop'}` : 'Checking your account'}
+        />
+      );
+
     case 'signing_out':
       return (
         <View style={styles.center} accessibilityLiveRegion="polite">
           <ActivityIndicator color={theme.colors.primary} />
           <Text variant="muted" style={styles.checking}>
-            {stage.name === 'checking' ? 'Checking your account...' : 'Signing out...'}
+            Signing out...
           </Text>
         </View>
       );
@@ -462,7 +589,7 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
 
     case 'ready':
       return (
-        <>
+        <React.Fragment key={lookEpoch}>
           {children({
             api,
             tenant,
@@ -471,8 +598,10 @@ export function StaffShell({ app, baseURL, allowPassword = false, isTill = false
             branchName: stage.branchName,
             shiftsDisabled: shiftsAreDisabled(tenant) || stage.shiftsDisabled,
             signOut,
+            refreshShop,
+            wearLookNow,
           })}
-        </>
+        </React.Fragment>
       );
 
     default: {

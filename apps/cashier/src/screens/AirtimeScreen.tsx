@@ -7,6 +7,7 @@ import { GUTTER, MART, RADIUS, SPACE, tint, onFill, MartText } from '@kiosk/staf
 import { fetchAirtimeSettings, sellAirtime, type AirtimeOrder, type AirtimeSettings } from '../api/airtime-api';
 import { normalizeKenyanPhone } from '../lib/phone';
 import type { CashierStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<CashierStackParamList, 'Airtime'> & {
   api: ApiClient;
@@ -254,7 +255,7 @@ export function AirtimeScreen({ api, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: MART.paper },
   body: { padding: GUTTER, gap: SPACE.sm },
   floatCard: {
@@ -354,4 +355,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

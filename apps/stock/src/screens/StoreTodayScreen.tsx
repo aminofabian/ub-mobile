@@ -8,6 +8,7 @@ import { decideStoreMovement, fetchStoreActivity, fetchStoreSettings } from '../
 import { useStockSession } from '../lib/session';
 import { formatCount, mayDecide, reasonLabel, todayWindow, writeOutcome, type StoreMovement } from '../lib/store-room';
 import type { StockStackParamList } from '../navigation/AppNavigator';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = NativeStackScreenProps<StockStackParamList, 'StoreToday'>;
 
@@ -167,7 +168,7 @@ export function StoreTodayScreen(_props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   filters: { flexDirection: 'row', gap: SPACE.sm, paddingHorizontal: GUTTER, paddingTop: SPACE.md },
   chip: {
@@ -207,4 +208,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: MART.border,
   },
-});
+}));

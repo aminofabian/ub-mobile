@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MART, MartText, PressableScale, RADIUS, SPACE, tint } from '@kiosk/staff';
 import { boundNotes } from '../lib/notes';
+import { brandSheet } from '@kiosk/ui';
 
 interface NoticeBarProps {
   notes: readonly string[];
@@ -62,7 +63,7 @@ export function NoticeBar({ notes, tone = 'info', action, onDismiss }: NoticeBar
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   bar: {
     marginHorizontal: SPACE.md,
     marginBottom: SPACE.sm,
@@ -97,4 +98,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

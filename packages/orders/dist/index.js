@@ -35,11 +35,15 @@ __export(index_exports, {
   ARRIVAL_DECISIONS: () => ARRIVAL_DECISIONS,
   ARRIVAL_MISSING: () => ARRIVAL_MISSING,
   ARRIVAL_SHORT: () => ARRIVAL_SHORT,
+  EMPTY_PAD_DRAFT: () => EMPTY_PAD_DRAFT,
+  OrderPadScreen: () => OrderPadScreen,
   OrdersScreen: () => OrdersScreen,
+  PAD_TILL_FLAG: () => PAD_TILL_FLAG,
   PUT_AWAY_STOCK: () => PUT_AWAY_STOCK,
   PUT_AWAY_STORE: () => PUT_AWAY_STORE,
   ReceiveOrderScreen: () => ReceiveOrderScreen,
   ReceiveScreen: () => ReceiveScreen,
+  addPadLine: () => addPadLine,
   addPurchaseOrderLine: () => addPurchaseOrderLine,
   arrivalLabel: () => arrivalLabel,
   buildTillSlipEscPos: () => buildTillSlipEscPos,
@@ -48,6 +52,7 @@ __export(index_exports, {
   createPurchaseOrder: () => createPurchaseOrder,
   describeTillSend: () => describeTillSend,
   dispatchTillPrint: () => dispatchTillPrint,
+  fetchPad: () => fetchPad,
   fetchPendingTillPrints: () => fetchPendingTillPrints,
   fetchPurchaseOrder: () => fetchPurchaseOrder,
   fetchPurchaseOrders: () => fetchPurchaseOrders,
@@ -57,13 +62,24 @@ __export(index_exports, {
   formatMoney: () => formatMoney,
   formatQty: () => formatQty,
   markPurchaseOrderArrived: () => markPurchaseOrderArrived,
+  mayRemovePadLine: () => mayRemovePadLine,
+  padAccess: () => padAccess,
+  padAge: () => padAge,
+  padAtTill: () => padAtTill,
+  padLineBody: () => padLineBody,
+  padQuantity: () => padQuantity,
   planPutAway: () => planPutAway,
   postGoodsReceipt: () => postGoodsReceipt,
   postGrnSupplierInvoice: () => postGrnSupplierInvoice,
   postStoreRoomInheritOrder: () => postStoreRoomInheritOrder,
+  readPad: () => readPad,
+  readPadLine: () => readPadLine,
+  removePadLine: () => removePadLine,
   retargetArrival: () => retargetArrival,
   sendPurchaseOrder: () => sendPurchaseOrder,
   sendPurchaseOrderToSupplier: () => sendPurchaseOrderToSupplier,
+  setPadLineOrdered: () => setPadLineOrdered,
+  splitPad: () => splitPad,
   tallyWords: () => tallyWords,
   toNum: () => toNum,
   toggleDamaged: () => toggleDamaged
@@ -79,8 +95,8 @@ function enc(value) {
 async function fetchSuppliers(api, opts) {
   const parts = ["page=0", "size=100"];
   if (opts?.itemTypeIds !== void 0) {
-    for (const id of opts.itemTypeIds) {
-      const trimmed = id?.trim();
+    for (const id2 of opts.itemTypeIds) {
+      const trimmed = id2?.trim();
       if (trimmed) parts.push(`itemTypeIds=${encodeURIComponent(trimmed)}`);
     }
     if (opts.itemTypeIds.length === 0) {
@@ -182,9 +198,134 @@ async function fetchPendingTillPrints(api) {
   return Array.isArray(rows) ? rows : [];
 }
 async function claimTillPrint(api, jobId) {
-  const id = jobId.trim();
-  if (!id) return;
-  await api.post(`${TILL_PRINTS}/${encodeURIComponent(id)}/claim`, {});
+  const id2 = jobId.trim();
+  if (!id2) return;
+  await api.post(`${TILL_PRINTS}/${encodeURIComponent(id2)}/claim`, {});
+}
+
+// src/api/order-pad.ts
+var import_core2 = require("@kiosk/core");
+
+// src/lib/order-pad.ts
+var import_core = require("@kiosk/core");
+function id(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= 64 ? trimmed : null;
+}
+function milli(value) {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n <= 0 || n > 9999999) return null;
+  return Math.round(n * 1e3);
+}
+function time(value) {
+  if (typeof value !== "string") return null;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : null;
+}
+function readPadLine(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw;
+  const lineId = id(row.id);
+  const name = (0, import_core.cleanDisplayText)(row.itemName, 200);
+  if (!lineId || !name) return null;
+  return {
+    id: lineId,
+    itemId: id(row.itemId),
+    name,
+    quantityMilli: milli(row.quantity),
+    note: (0, import_core.cleanDisplayText)(row.note, 300) || null,
+    ordered: row.ordered === true,
+    orderedByName: (0, import_core.cleanDisplayText)(row.orderedByName, 80) || null,
+    createdById: id(row.createdById),
+    createdByName: (0, import_core.cleanDisplayText)(row.createdByName, 80) || null,
+    createdAt: time(row.createdAt)
+  };
+}
+function readPad(raw) {
+  if (!Array.isArray(raw)) return null;
+  const lines = [];
+  for (const entry of raw) {
+    const line = readPadLine(entry);
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+function splitPad(lines) {
+  const newest = (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0);
+  return {
+    open: lines.filter((line) => !line.ordered).sort(newest),
+    ordered: lines.filter((line) => line.ordered).sort(newest)
+  };
+}
+function padQuantity(quantityMilli) {
+  if (quantityMilli === null) return null;
+  return String(quantityMilli / 1e3);
+}
+function padAge(createdAt, now) {
+  if (createdAt === null) return "";
+  const minutes = Math.max(0, Math.round((now - createdAt) / 6e4));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} d ago`;
+}
+function padAccess(permissions) {
+  const held = Array.isArray(permissions) ? permissions : [];
+  return {
+    read: held.includes("order_pad.read"),
+    write: held.includes("order_pad.write"),
+    manage: held.includes("order_pad.manage")
+  };
+}
+var PAD_TILL_FLAG = "pos.cashier_order_pad";
+function padAtTill(permissions, flags) {
+  const access = padAccess(permissions);
+  return (access.read || access.write) && flags?.[PAD_TILL_FLAG] !== false;
+}
+function mayRemovePadLine(line, userId, access) {
+  if (access.manage) return true;
+  return access.write && !line.ordered && line.createdById !== null && line.createdById === userId;
+}
+var EMPTY_PAD_DRAFT = { item: null, typed: "", quantity: "", note: "" };
+var QUANTITY = /^\d{1,6}(?:\.\d{1,3})?$/;
+function padLineBody(draft) {
+  const name = draft.item ? (0, import_core.cleanDisplayText)(draft.item.name, 500) : (0, import_core.cleanDisplayText)(draft.typed, 500);
+  if (!name) return { ok: false, words: "Say what has run out: pick a product or type its name." };
+  const typedQuantity = draft.quantity.trim();
+  let quantity;
+  if (typedQuantity) {
+    if (!QUANTITY.test(typedQuantity) || Number(typedQuantity) <= 0) {
+      return { ok: false, words: "How many must be a plain number above zero, like 24 or 1.5. Leave it empty if you are not sure." };
+    }
+    quantity = Number(typedQuantity);
+  }
+  const note = draft.note.trim().slice(0, 500);
+  return {
+    ok: true,
+    body: {
+      ...draft.item ? { itemId: draft.item.id } : {},
+      itemName: name,
+      ...quantity !== void 0 ? { quantity } : {},
+      ...note ? { note } : {}
+    }
+  };
+}
+
+// src/api/order-pad.ts
+var PAD = "/api/v1/inventory/order-pad/items";
+async function fetchPad(api, branchId) {
+  return readPad(await (0, import_core2.withTimeout)(api.get(`${PAD}?branchId=${encodeURIComponent(branchId)}`), import_core2.READ_TIMEOUT_MS));
+}
+async function addPadLine(api, branchId, body) {
+  return readPadLine(await (0, import_core2.withTimeout)(api.post(PAD, { branchId, ...body }), import_core2.WRITE_TIMEOUT_MS));
+}
+async function setPadLineOrdered(api, lineId, ordered) {
+  return readPadLine(await (0, import_core2.withTimeout)(api.post(`${PAD}/${encodeURIComponent(lineId)}/ordered`, { ordered }), import_core2.WRITE_TIMEOUT_MS));
+}
+async function removePadLine(api, lineId) {
+  await (0, import_core2.withTimeout)(api.delete(`${PAD}/${encodeURIComponent(lineId)}`), import_core2.WRITE_TIMEOUT_MS);
 }
 
 // src/lib/format.ts
@@ -249,13 +390,13 @@ function arrivalLabel(decision, qty, ordered) {
 function planPutAway(openLineIds, decisions, qtyByLine, destByLine) {
   const stockLines = [];
   const storeLines = [];
-  for (const id of openLineIds) {
-    const decision = decisions[id];
+  for (const id2 of openLineIds) {
+    const decision = decisions[id2];
     if (decision == null || !MOVES.includes(decision)) continue;
-    const qty = qtyByLine[id] ?? 0;
+    const qty = qtyByLine[id2] ?? 0;
     if (qty <= 0) continue;
-    if ((destByLine[id] ?? PUT_AWAY_STOCK) === PUT_AWAY_STORE) storeLines.push({ id, qty });
-    else stockLines.push({ id, qty });
+    if ((destByLine[id2] ?? PUT_AWAY_STOCK) === PUT_AWAY_STORE) storeLines.push({ id: id2, qty });
+    else stockLines.push({ id: id2, qty });
   }
   return { stockLines, storeLines };
 }
@@ -264,8 +405,8 @@ function tallyWords(openLineIds, decisions) {
   let short = 0;
   let missing = 0;
   let damaged = 0;
-  for (const id of openLineIds) {
-    const decision = decisions[id];
+  for (const id2 of openLineIds) {
+    const decision = decisions[id2];
     if (decision === ARRIVAL_AS_ORDERED) asOrdered += 1;
     else if (decision === ARRIVAL_SHORT) short += 1;
     else if (decision === ARRIVAL_MISSING) missing += 1;
@@ -566,7 +707,7 @@ function OrdersScreen({
         setLinks([]);
         return;
       }
-      const allowed = new Set(itemTypeIds.map((id) => id.trim()).filter(Boolean));
+      const allowed = new Set(itemTypeIds.map((id2) => id2.trim()).filter(Boolean));
       setLinks(
         active.filter((r) => {
           const typeId = r.itemTypeId?.trim();
@@ -639,8 +780,8 @@ function OrdersScreen({
   const families = (0, import_react.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const link of links) {
-      const id = linkParentId(link);
-      const existing = map.get(id);
+      const id2 = linkParentId(link);
+      const existing = map.get(id2);
       const stock = toNum(link.currentStock);
       const reorder = toNum(link.reorderLevel);
       const low = reorder > 0 && stock <= reorder;
@@ -648,8 +789,8 @@ function OrdersScreen({
         existing.links.push(link);
         if (low) existing.lowStockCount += 1;
       } else {
-        map.set(id, {
-          id,
+        map.set(id2, {
+          id: id2,
           label: linkParentLabel(link),
           links: [link],
           lowStockCount: low ? 1 : 0
@@ -825,14 +966,14 @@ function OrdersScreen({
     [dispatchSlip, lastPlaced, printTillId]
   );
   const pickTill = (0, import_react.useCallback)(
-    (id) => {
-      setPrintTillId(id);
+    (id2) => {
+      setPrintTillId(id2);
       setTillPickerOpen(false);
-      void import_offline.cache.set(TILL_PICK_KEY(branchId), id).catch(() => {
+      void import_offline.cache.set(TILL_PICK_KEY(branchId), id2).catch(() => {
       });
       if (printPlacedAfterPickRef.current) {
         printPlacedAfterPickRef.current = false;
-        void printLastPlaced(id);
+        void printLastPlaced(id2);
       }
     },
     [branchId, printLastPlaced]
@@ -985,7 +1126,7 @@ ${describeTillSend("order", sent.tills)}`;
         ]
       }
     ),
-    loadingLinks || loadingSuppliers ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react_native2.View, { style: styles2.center, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react_native2.ActivityIndicator, { size: "large", color: import_ui.theme.colors.primary }) }) : sections.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react_native2.View, { style: styles2.center, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_ui.Text, { variant: "muted", style: styles2.emptyWords, children: links.length === 0 ? "This supplier has no products linked yet. Link them on the web dashboard, then order here." : "Nothing here matches that search." }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    loadingLinks || loadingSuppliers ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_ui.ListSkeleton, {}) : sections.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react_native2.View, { style: styles2.center, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_ui.Text, { variant: "muted", style: styles2.emptyWords, children: links.length === 0 ? "This supplier has no products linked yet. Link them on the web dashboard, then order here." : "Nothing here matches that search." }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       import_react_native2.SectionList,
       {
         sections,
@@ -1363,7 +1504,7 @@ function Stepper({ qty, onChange }) {
     )
   ] });
 }
-var styles2 = import_react_native2.StyleSheet.create({
+var styles2 = (0, import_ui.brandSheet)(() => import_react_native2.StyleSheet.create({
   container: { flex: 1, backgroundColor: import_ui.theme.colors.background },
   supplierBar: {
     flexDirection: "row",
@@ -1577,14 +1718,14 @@ var styles2 = import_react_native2.StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 12
   }
-});
+}));
 
 // src/screens/ReceiveScreen.tsx
 var import_react2 = require("react");
 var import_react_native3 = require("react-native");
 var import_native = require("@react-navigation/native");
 var import_ui2 = require("@kiosk/ui");
-var import_core = require("@kiosk/core");
+var import_core3 = require("@kiosk/core");
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var STATUS_TONE = {
   sent: { bg: "#e0f2fe", fg: "#0369a1" },
@@ -1612,7 +1753,7 @@ function ReceiveScreen({ api, onOpenOrder }) {
     } catch (error) {
       console.warn("Failed to load orders", error);
       setFailed(
-        (0, import_core.isApiError)(error) && error.status === 403 ? "Your role is not allowed to see supplier orders. Ask the owner of the shop to allow it." : "Could not load the orders. Check the signal and try again."
+        (0, import_core3.isApiError)(error) && error.status === 403 ? "Your role is not allowed to see supplier orders. Ask the owner of the shop to allow it." : "Could not load the orders. Check the signal and try again."
       );
     } finally {
       setLoading(false);
@@ -1624,7 +1765,7 @@ function ReceiveScreen({ api, onOpenOrder }) {
     }, [refresh])
   );
   const supplierName = (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? "Supplier";
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react_native3.View, { style: styles3.container, children: loading ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react_native3.View, { style: styles3.center, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react_native3.ActivityIndicator, { size: "large", color: import_ui2.theme.colors.primary }) }) : orders.length === 0 && failed ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_react_native3.View, { style: styles3.center, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_react_native3.View, { style: styles3.container, children: loading ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_ui2.ListSkeleton, {}) : orders.length === 0 && failed ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_react_native3.View, { style: styles3.center, children: [
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_ui2.Text, { variant: "muted", style: styles3.emptyHint, children: failed }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_ui2.Button, { title: "Try again", onPress: () => void refresh(), style: styles3.retry })
   ] }) : orders.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_react_native3.View, { style: styles3.center, children: [
@@ -1705,7 +1846,7 @@ var import_react3 = require("react");
 var import_react_native4 = require("react-native");
 var import_ui3 = require("@kiosk/ui");
 var import_react_native5 = require("react-native");
-var import_core2 = require("@kiosk/core");
+var import_core4 = require("@kiosk/core");
 
 // src/lib/receipt-attempt.ts
 function receiptSignature(input) {
@@ -1733,9 +1874,9 @@ function planAttempt(previous, input, make) {
 async function sendAttempt(attempt, tools) {
   if (attempt.goodsReceiptId === null) {
     const receipt = await tools.postGoodsReceipt(attempt.goodsReceiptKey);
-    const id = receipt && typeof receipt.goodsReceiptId === "string" ? receipt.goodsReceiptId.trim() : "";
-    if (id === "") throw new Error("The server did not say which receipt it made.");
-    attempt.goodsReceiptId = id;
+    const id2 = receipt && typeof receipt.goodsReceiptId === "string" ? receipt.goodsReceiptId.trim() : "";
+    if (id2 === "") throw new Error("The server did not say which receipt it made.");
+    attempt.goodsReceiptId = id2;
   }
   await tools.postInvoice(attempt.goodsReceiptId, attempt.invoiceKey);
 }
@@ -1768,6 +1909,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
   const [cancelling, setCancelling] = (0, import_react3.useState)(false);
   const [marking, setMarking] = (0, import_react3.useState)(false);
   const attemptRef = (0, import_react3.useRef)(null);
+  const storeSentFor = (0, import_react3.useRef)(null);
   const sending = (0, import_react3.useRef)(false);
   (0, import_react3.useEffect)(() => {
     let cancelled = false;
@@ -1876,11 +2018,21 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
       setConfirming(true);
       try {
         await postStoreRoomInheritOrder(api, { purchaseOrderId: detail.id, lines: toStore });
-        import_react_native4.Alert.alert("Counted into the store room", "The till did not rise. Nothing was added to the shelf.", [
-          { text: "OK", onPress: onDone }
-        ]);
+        import_react_native4.Alert.alert(
+          "Counted into the store room",
+          "The till did not rise. Nothing was added to the shelf. The order line is still open, so it can still be put on the shelf.",
+          [{ text: "OK", onPress: onDone }]
+        );
       } catch (error) {
-        import_react_native4.Alert.alert("Could not count it in", error instanceof Error ? error.message : "The server did not answer.");
+        if ((0, import_core4.isApiError)(error) && error.status === 409) {
+          import_react_native4.Alert.alert(
+            "Already in the store room",
+            "This order is already in the store room. Those lines were left as they are. The order line is still open.",
+            [{ text: "OK", onPress: onDone }]
+          );
+        } else {
+          import_react_native4.Alert.alert("Could not count it in", error instanceof Error ? error.message : "The server did not answer.");
+        }
       } finally {
         sending.current = false;
         setConfirming(false);
@@ -1910,7 +2062,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
     const plan = planAttempt(
       attemptRef.current,
       { signature: receiptSignature(body), poNumber: detail.poNumber, invoice: invoiceGiven },
-      { key: import_core2.generateIdempotencyKey, now: Date.now }
+      { key: import_core4.generateIdempotencyKey, now: Date.now }
     );
     if (plan.kind === "half_done") {
       import_react_native4.Alert.alert("Part of this is already recorded", HALF_DONE_WORDS);
@@ -1921,8 +2073,18 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
     sending.current = true;
     setConfirming(true);
     try {
-      if (toStore.length > 0) {
-        await postStoreRoomInheritOrder(api, { purchaseOrderId: body.purchaseOrderId, lines: toStore });
+      const storeSignature = toStore.map((line) => `${line.purchaseOrderLineId}:${line.quantity}`).sort().join("|");
+      let storeAlready = false;
+      if (toStore.length > 0 && storeSentFor.current !== storeSignature) {
+        try {
+          await postStoreRoomInheritOrder(api, { purchaseOrderId: body.purchaseOrderId, lines: toStore });
+          storeSentFor.current = storeSignature;
+        } catch (error) {
+          if ((0, import_core4.isApiError)(error) && error.status === 409) {
+            storeSentFor.current = storeSignature;
+            storeAlready = true;
+          } else throw error;
+        }
       }
       await sendAttempt(attempt, {
         postGoodsReceipt: (key) => postGoodsReceipt(
@@ -1944,9 +2106,11 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
         )
       });
       attemptRef.current = null;
-      import_react_native4.Alert.alert("Confirmed", "Order confirmed \u2014 stock updated.", [
-        { text: "OK", onPress: onDone }
-      ]);
+      import_react_native4.Alert.alert(
+        "Confirmed",
+        storeAlready ? "The shelf is updated. This order is already in the store room. Those lines were left as they are." : "Order confirmed \u2014 stock updated.",
+        [{ text: "OK", onPress: onDone }]
+      );
     } catch (error) {
       import_react_native4.Alert.alert("Error", receiptFailureWords(attempt, error));
     } finally {
@@ -1994,7 +2158,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
   const canCancel = detail ? detail.status === "draft" || detail.status === "sent" : false;
   const arrived = detail ? detail.status === "delivered" || detail.status === "partially_delivered" : false;
   if (loading) {
-    return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.center, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.ActivityIndicator, { size: "large", color: import_ui3.theme.colors.primary }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.ListSkeleton, {});
   }
   if (!detail) {
     return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.center, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "muted", children: "Could not load this order." }) });
@@ -2035,7 +2199,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
         data: openLines,
         keyExtractor: (l) => l.id,
         contentContainerStyle: styles4.listContent,
-        ListHeaderComponent: openLines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.center, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "muted", children: "All lines on this order have been received." }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "caption", style: styles4.listHint, children: "Adjust quantities, then confirm what arrived." }),
+        ListHeaderComponent: openLines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.center, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "muted", children: "All lines on this order have been received." }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "caption", style: styles4.listHint, children: "Adjust the count, then choose where it goes. Sellable stock puts it on the till. Store room does not." }),
         renderItem: ({ item }) => {
           const ordered = toNum(item.qtyOrdered);
           const received = toNum(item.qtyReceived);
@@ -2047,35 +2211,60 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
             {
               style: selected ? styles4.lineCard : { ...styles4.lineCard, ...styles4.lineCardMuted },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
-                  import_react_native4.Pressable,
-                  {
-                    style: styles4.lineMain,
-                    onPress: () => toggleLine(item.id),
-                    accessibilityRole: "checkbox",
-                    accessibilityState: { checked: selected },
-                    children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: [styles4.checkbox, selected && styles4.checkboxOn], children: selected ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { style: styles4.checkboxCheck, children: "\u2713" }) : null }),
-                      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react_native4.View, { style: styles4.lineInfo, children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", numberOfLines: 1, style: styles4.lineName, children: lineName(item) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_ui3.Text, { variant: "muted", children: [
-                          formatQty(received),
-                          " of ",
-                          formatQty(ordered),
-                          " received \xB7 ",
-                          formatQty(remaining),
-                          " ",
-                          "remaining"
-                        ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_ui3.Text, { variant: "caption", style: styles4.lineCost, children: [
-                          formatMoney(toNum(item.unitEstimatedCost)),
-                          " / unit"
-                        ] }),
-                        arrivalLabel(arrival[item.id], qty, remaining) ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "caption", style: styles4.arrivalLabel, children: arrivalLabel(arrival[item.id], qty, remaining) }) : null
-                      ] })
-                    ]
-                  }
-                ),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react_native4.View, { style: styles4.lineTop, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+                    import_react_native4.Pressable,
+                    {
+                      style: styles4.lineMain,
+                      onPress: () => toggleLine(item.id),
+                      accessibilityRole: "checkbox",
+                      accessibilityState: { checked: selected },
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: [styles4.checkbox, selected && styles4.checkboxOn], children: selected ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { style: styles4.checkboxCheck, children: "\u2713" }) : null }),
+                        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react_native4.View, { style: styles4.lineInfo, children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", numberOfLines: 1, style: styles4.lineName, children: lineName(item) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_ui3.Text, { variant: "muted", children: [
+                            formatQty(received),
+                            " of ",
+                            formatQty(ordered),
+                            " received \xB7 ",
+                            formatQty(remaining),
+                            " remaining"
+                          ] }),
+                          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_ui3.Text, { variant: "caption", style: styles4.lineCost, children: [
+                            formatMoney(toNum(item.unitEstimatedCost)),
+                            " / unit"
+                          ] }),
+                          arrivalLabel(arrival[item.id], qty, remaining) ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "caption", style: styles4.arrivalLabel, children: arrivalLabel(arrival[item.id], qty, remaining) }) : null
+                        ] })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react_native4.View, { style: styles4.lineQty, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                      import_react_native4.Pressable,
+                      {
+                        style: [styles4.qtyBtn, qty === 0 && styles4.qtyBtnMuted],
+                        onPress: () => setLineQty(item.id, qty - 1),
+                        disabled: qty === 0,
+                        accessibilityRole: "button",
+                        accessibilityLabel: "Decrease received quantity",
+                        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyBtnText, children: "\u2212" })
+                      }
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyValue, children: qty }),
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                      import_react_native4.Pressable,
+                      {
+                        style: styles4.qtyBtn,
+                        onPress: () => setLineQty(item.id, qty + 1),
+                        accessibilityRole: "button",
+                        accessibilityLabel: "Increase received quantity",
+                        children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyBtnText, children: "+" })
+                      }
+                    )
+                  ] })
+                ] }),
                 selected ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.damageRow, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   import_react_native4.Pressable,
                   {
@@ -2083,17 +2272,10 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
                     accessibilityRole: "button",
                     accessibilityState: { selected: arrival[item.id] === ARRIVAL_DAMAGED },
                     style: [styles4.damageChip, arrival[item.id] === ARRIVAL_DAMAGED && styles4.damageChipOn],
-                    children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                      import_ui3.Text,
-                      {
-                        variant: "caption",
-                        style: arrival[item.id] === ARRIVAL_DAMAGED ? styles4.damageTextOn : styles4.damageText,
-                        children: "Arrived damaged"
-                      }
-                    )
+                    children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "caption", style: arrival[item.id] === ARRIVAL_DAMAGED ? styles4.damageTextOn : styles4.damageText, children: "Arrived damaged" })
                   }
                 ) }) : null,
-                selected ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.putAway, children: ["stock", "store"].map((destination) => {
+                selected && qty > 0 && arrival[item.id] !== ARRIVAL_DAMAGED ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.destBlock, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_react_native4.View, { style: styles4.putAway, children: ["stock", "store"].map((destination) => {
                   const on = (putAway[item.id] ?? "stock") === destination;
                   return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                     import_react_native4.Pressable,
@@ -2106,31 +2288,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
                     },
                     destination
                   );
-                }) }) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react_native4.View, { style: styles4.lineQty, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                    import_react_native4.Pressable,
-                    {
-                      style: [styles4.qtyBtn, qty === 0 && styles4.qtyBtnMuted],
-                      onPress: () => setLineQty(item.id, qty - 1),
-                      disabled: qty === 0,
-                      accessibilityRole: "button",
-                      accessibilityLabel: "Decrease received quantity",
-                      children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyBtnText, children: "\u2212" })
-                    }
-                  ),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyValue, children: qty }),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                    import_react_native4.Pressable,
-                    {
-                      style: styles4.qtyBtn,
-                      onPress: () => setLineQty(item.id, qty + 1),
-                      accessibilityRole: "button",
-                      accessibilityLabel: "Increase received quantity",
-                      children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_ui3.Text, { variant: "body", style: styles4.qtyBtnText, children: "+" })
-                    }
-                  )
-                ] })
+                }) }) }) : null
               ]
             }
           );
@@ -2192,7 +2350,7 @@ function ReceiveOrderScreen({ api, branchId, purchaseOrderId, onDone, bottomInse
     ] })
   ] });
 }
-var styles4 = import_react_native4.StyleSheet.create({
+var styles4 = (0, import_ui3.brandSheet)(() => import_react_native4.StyleSheet.create({
   container: { flex: 1, backgroundColor: import_ui3.theme.colors.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   header: { padding: 16, paddingBottom: 4, flexDirection: "row", alignItems: "center" },
@@ -2233,10 +2391,14 @@ var styles4 = import_react_native4.StyleSheet.create({
     color: import_ui3.theme.colors.text,
     fontSize: 14
   },
-  putAway: { flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingBottom: 10 },
+  putAway: { flexDirection: "row", gap: 8 },
+  destBlock: { paddingHorizontal: 12, paddingBottom: 12 },
   destChip: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: 10,
-    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: import_ui3.theme.colors.border,
@@ -2248,7 +2410,8 @@ var styles4 = import_react_native4.StyleSheet.create({
   cancelBtn: { paddingVertical: 10, paddingHorizontal: 12, minHeight: 40 },
   listContent: { paddingHorizontal: 16, paddingBottom: 12 },
   listHint: { color: import_ui3.theme.colors.textMuted, marginBottom: 8 },
-  lineCard: { flexDirection: "row", alignItems: "center", marginBottom: 10, paddingVertical: 10 },
+  lineCard: { flexDirection: "column", alignItems: "stretch", marginBottom: 10, paddingVertical: 10 },
+  lineTop: { flexDirection: "row", alignItems: "center" },
   lineCardMuted: { opacity: 0.55 },
   lineMain: { flex: 1, flexDirection: "row", alignItems: "center", marginRight: 10 },
   checkbox: {
@@ -2304,6 +2467,350 @@ var styles4 = import_react_native4.StyleSheet.create({
   },
   confirmBarLabel: { color: "rgba(255,255,255,0.8)" },
   confirmBarTotal: { color: "#ffffff", fontWeight: "700" }
+}));
+
+// src/screens/OrderPadScreen.tsx
+var import_react4 = require("react");
+var import_react_native6 = require("react-native");
+var import_native2 = require("@react-navigation/native");
+var import_vector_icons = require("@expo/vector-icons");
+var import_core5 = require("@kiosk/core");
+var import_ui4 = require("@kiosk/ui");
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var TYPING_PAUSE_MS = 300;
+var SUGGESTIONS = 6;
+function failureWords(error) {
+  if ((0, import_core5.isApiError)(error) && !error.foreign) {
+    if (error.status === 403) return "Your role is not allowed to do that on the order pad.";
+    if ((error.status === 400 || error.status === 409) && error.message.trim()) return error.message.trim();
+  }
+  return (0, import_core5.readFailureWords)(error);
+}
+function OrderPadScreen({ api, branchId, branchName, userId, access, hideTitle = false }) {
+  const [lines, setLines] = (0, import_react4.useState)(null);
+  const [loadProblem, setLoadProblem] = (0, import_react4.useState)(null);
+  const [refreshing, setRefreshing] = (0, import_react4.useState)(false);
+  const [showOrdered, setShowOrdered] = (0, import_react4.useState)(false);
+  const [draft, setDraft] = (0, import_react4.useState)(EMPTY_PAD_DRAFT);
+  const [moreOpen, setMoreOpen] = (0, import_react4.useState)(false);
+  const [found, setFound] = (0, import_react4.useState)([]);
+  const [adding, setAdding] = (0, import_react4.useState)(false);
+  const [busyId, setBusyId] = (0, import_react4.useState)(null);
+  const [problem, setProblem] = (0, import_react4.useState)(null);
+  const [said, setSaid] = (0, import_react4.useState)(null);
+  const [now, setNow] = (0, import_react4.useState)(() => Date.now());
+  const latest = (0, import_react4.useRef)(0);
+  const load = (0, import_react4.useCallback)(async () => {
+    const mine = ++latest.current;
+    try {
+      const read = await fetchPad(api, branchId);
+      if (mine !== latest.current) return;
+      if (read === null) {
+        setLoadProblem("The server answered with something this app does not understand. Try again in a minute.");
+        return;
+      }
+      setLines(read);
+      setLoadProblem(null);
+      setNow(Date.now());
+    } catch (error) {
+      if (mine === latest.current) setLoadProblem(failureWords(error));
+    }
+  }, [api, branchId]);
+  (0, import_native2.useFocusEffect)(
+    (0, import_react4.useCallback)(() => {
+      void load();
+    }, [load])
+  );
+  const typed = draft.item ? "" : draft.typed.trim();
+  (0, import_react4.useEffect)(() => {
+    if (typed.length < 2) {
+      setFound([]);
+      return void 0;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      api.get((0, import_core5.itemsPath)({ branchId, search: typed, size: SUGGESTIONS })).then((raw) => {
+        if (current) setFound((0, import_core5.readItemsPage)(raw, { page: 0, size: SUGGESTIONS })?.items ?? []);
+      }).catch(() => {
+        if (current) setFound([]);
+      });
+    }, TYPING_PAUSE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [api, branchId, typed]);
+  const add = async () => {
+    const built = padLineBody(draft);
+    if (!built.ok) return setProblem(built.words);
+    setAdding(true);
+    setProblem(null);
+    setSaid(null);
+    try {
+      const line = await addPadLine(api, branchId, built.body);
+      setDraft(EMPTY_PAD_DRAFT);
+      setMoreOpen(false);
+      setFound([]);
+      import_react_native6.Keyboard.dismiss();
+      setSaid(`Added ${line?.name ?? built.body.itemName} to the pad.`);
+      if (line) setLines((held) => held ? [line, ...held.filter((l) => l.id !== line.id)] : [line]);
+      void load();
+    } catch (error) {
+      if ((0, import_core5.isApiError)(error) && !error.foreign && error.status < 500) {
+        setProblem(failureWords(error));
+      } else {
+        setProblem("No answer from the server. Check the list below before adding it again, so it is not there twice.");
+        void load();
+      }
+    } finally {
+      setAdding(false);
+    }
+  };
+  const tick = async (line, ordered2) => {
+    if (busyId) return;
+    setBusyId(line.id);
+    setProblem(null);
+    setSaid(null);
+    try {
+      const next = await setPadLineOrdered(api, line.id, ordered2);
+      setLines((held) => held ? held.map((l) => l.id === line.id ? next ?? { ...l, ordered: ordered2 } : l) : held);
+    } catch (error) {
+      setProblem(failureWords(error));
+      void load();
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const remove = (line) => {
+    import_react_native6.Alert.alert("Take this off the pad?", line.name, [
+      { text: "Keep it", style: "cancel" },
+      {
+        text: "Take it off",
+        style: "destructive",
+        onPress: () => {
+          setBusyId(line.id);
+          setProblem(null);
+          setSaid(null);
+          removePadLine(api, line.id).then(() => setLines((held) => held ? held.filter((l) => l.id !== line.id) : held)).catch((error) => {
+            if ((0, import_core5.isApiError)(error) && error.status === 404) setLines((held) => held ? held.filter((l) => l.id !== line.id) : held);
+            else setProblem(failureWords(error));
+          }).finally(() => setBusyId(null));
+        }
+      }
+    ]);
+  };
+  const { open, ordered } = (0, import_react4.useMemo)(() => splitPad(lines ?? []), [lines]);
+  const shown = showOrdered ? ordered : open;
+  const header = /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: styles5.header, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: { gap: 2 }, children: [
+      hideTitle ? null : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "h2", style: { marginBottom: 0 }, children: "Order pad" }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "muted", children: branchName ? `What has run out at ${branchName}` : "What has run out and needs ordering" })
+    ] }),
+    access.write ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: styles5.addBox, children: [
+      draft.item ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: styles5.chosen, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_vector_icons.Ionicons, { name: "pricetag-outline", size: 18, color: import_ui4.theme.colors.primary }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { style: { flex: 1 }, numberOfLines: 2, children: draft.item.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.Pressable, { accessibilityRole: "button", accessibilityLabel: "Choose something else", hitSlop: 10, onPress: () => setDraft((d) => ({ ...d, item: null })), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_vector_icons.Ionicons, { name: "close-circle", size: 20, color: import_ui4.theme.colors.textQuiet }) })
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        import_react_native6.TextInput,
+        {
+          accessibilityLabel: "What has run out",
+          value: draft.typed,
+          onChangeText: (typedNow) => setDraft((d) => ({ ...d, typed: typedNow })),
+          placeholder: "What has run out?",
+          placeholderTextColor: import_ui4.theme.colors.textQuiet,
+          editable: !adding,
+          returnKeyType: "done",
+          onSubmitEditing: () => void add(),
+          style: styles5.input
+        }
+      ),
+      !draft.item && found.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.View, { style: styles5.suggestions, children: found.map((item) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        import_react_native6.Pressable,
+        {
+          accessibilityRole: "button",
+          accessibilityLabel: `Choose ${(0, import_core5.itemLabel)(item)}`,
+          onPress: () => {
+            setDraft((d) => ({ ...d, item: { id: item.id, name: (0, import_core5.itemLabel)(item) } }));
+            setFound([]);
+          },
+          style: ({ pressed }) => [styles5.suggestion, pressed && styles5.pressed],
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { style: { flex: 1 }, numberOfLines: 1, children: (0, import_core5.itemLabel)(item) }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_vector_icons.Ionicons, { name: "add", size: 18, color: import_ui4.theme.colors.primary })
+          ]
+        },
+        item.id
+      )) }) : null,
+      moreOpen ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: styles5.more, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          import_react_native6.TextInput,
+          {
+            accessibilityLabel: "How many",
+            value: draft.quantity,
+            onChangeText: (quantity) => setDraft((d) => ({ ...d, quantity })),
+            placeholder: "How many",
+            placeholderTextColor: import_ui4.theme.colors.textQuiet,
+            keyboardType: "decimal-pad",
+            editable: !adding,
+            style: [styles5.input, styles5.quantity]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          import_react_native6.TextInput,
+          {
+            accessibilityLabel: "Note",
+            value: draft.note,
+            onChangeText: (note) => setDraft((d) => ({ ...d, note })),
+            placeholder: "Note (optional)",
+            placeholderTextColor: import_ui4.theme.colors.textQuiet,
+            editable: !adding,
+            style: [styles5.input, { flex: 1 }]
+          }
+        )
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.Pressable, { accessibilityRole: "button", onPress: () => setMoreOpen(true), hitSlop: 8, style: { alignSelf: "flex-start" }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "caption", style: { color: import_ui4.theme.colors.primary }, children: "Add how many, or a note" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Button, { title: adding ? "Adding\u2026" : "Add to the pad", onPress: () => void add(), disabled: adding })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Banner, { tone: "info", children: "You can see the pad. Adding to it is not part of your role." }),
+    problem ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Banner, { tone: "danger", children: problem }) : null,
+    said && !problem ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Banner, { tone: "ok", children: said }) : null,
+    loadProblem && lines !== null ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Banner, { tone: "warn", children: `Could not refresh. ${loadProblem}` }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.View, { accessibilityRole: "tablist", style: styles5.tabs, children: [
+      { key: false, label: `To order \xB7 ${open.length}` },
+      { key: true, label: `Ordered \xB7 ${ordered.length}` }
+    ].map((tab) => {
+      const selected = showOrdered === tab.key;
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        import_react_native6.Pressable,
+        {
+          accessibilityRole: "tab",
+          accessibilityState: { selected },
+          onPress: () => setShowOrdered(tab.key),
+          style: [styles5.tab, selected && styles5.tabOn],
+          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "caption", style: { color: selected ? import_ui4.theme.colors.text : import_ui4.theme.colors.textMuted }, children: tab.label })
+        },
+        String(tab.key)
+      );
+    }) })
+  ] });
+  if (lines === null && !loadProblem) {
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.View, { style: [styles5.screen, styles5.centre], children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.ActivityIndicator, { color: import_ui4.theme.colors.primary }) });
+  }
+  if (lines === null) {
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: [styles5.screen, styles5.centre], children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { style: { textAlign: "center" }, children: loadProblem }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Button, { title: "Try again", variant: "secondary", onPress: () => void load(), style: { marginTop: import_ui4.theme.spacing.md } })
+    ] });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    import_react_native6.FlatList,
+    {
+      style: styles5.screen,
+      contentContainerStyle: styles5.content,
+      data: shown,
+      keyExtractor: (line) => line.id,
+      keyboardShouldPersistTaps: "handled",
+      keyboardDismissMode: "on-drag",
+      contentInsetAdjustmentBehavior: "automatic",
+      refreshControl: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        import_react_native6.RefreshControl,
+        {
+          refreshing,
+          onRefresh: () => {
+            setRefreshing(true);
+            void load().finally(() => setRefreshing(false));
+          }
+        }
+      ),
+      ListHeaderComponent: header,
+      ItemSeparatorComponent: () => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.View, { style: { height: import_ui4.theme.spacing.sm } }),
+      ListEmptyComponent: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "muted", style: styles5.empty, children: showOrdered ? "Nothing has been ticked as ordered yet." : access.write ? "Nothing on the pad. Add what runs out as you notice it." : "Nothing on the pad." }),
+      renderItem: ({ item: line }) => {
+        const quantity = padQuantity(line.quantityMilli);
+        const by = line.ordered && line.orderedByName ? `ordered by ${line.orderedByName}` : line.createdByName ? `by ${line.createdByName}` : null;
+        const meta = [line.itemId ? null : "not in the product list", by, padAge(line.createdAt, now)].filter(Boolean).join(" \xB7 ");
+        const busy = busyId === line.id;
+        const removable = mayRemovePadLine(line, userId, access);
+        return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: [styles5.line, line.ordered && { opacity: 0.7 }], children: [
+          access.manage ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            import_react_native6.Pressable,
+            {
+              accessibilityRole: "checkbox",
+              accessibilityState: { checked: line.ordered, busy },
+              accessibilityLabel: line.ordered ? `${line.name}, ordered. Untick` : `${line.name}. Tick as ordered`,
+              disabled: busy,
+              hitSlop: 8,
+              onPress: () => void tick(line, !line.ordered),
+              children: busy ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.ActivityIndicator, { color: import_ui4.theme.colors.primary }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_vector_icons.Ionicons, { name: line.ordered ? "checkbox" : "square-outline", size: 26, color: line.ordered ? import_ui4.theme.colors.primary : import_ui4.theme.colors.textQuiet })
+            }
+          ) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_react_native6.View, { style: { flex: 1, gap: 2 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_ui4.Text, { numberOfLines: 2, style: line.ordered ? { textDecorationLine: "line-through" } : void 0, children: [
+              quantity ? `${quantity} \xD7 ` : "",
+              line.name
+            ] }),
+            line.note ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "caption", numberOfLines: 2, children: line.note }) : null,
+            meta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_ui4.Text, { variant: "muted", numberOfLines: 1, style: { fontSize: 12 }, children: meta }) : null
+          ] }),
+          removable ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_react_native6.Pressable, { accessibilityRole: "button", accessibilityLabel: `Take ${line.name} off the pad`, disabled: busy, hitSlop: 10, onPress: () => remove(line), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_vector_icons.Ionicons, { name: "trash-outline", size: 20, color: import_ui4.theme.colors.textQuiet }) }) : null
+        ] });
+      }
+    }
+  );
+}
+var EDGE = { borderWidth: 1, borderColor: import_ui4.theme.colors.border };
+var styles5 = import_react_native6.StyleSheet.create({
+  screen: { flex: 1, backgroundColor: import_ui4.theme.colors.background },
+  centre: { alignItems: "center", justifyContent: "center", padding: import_ui4.theme.spacing.lg },
+  content: { padding: import_ui4.theme.spacing.md, paddingBottom: import_ui4.theme.spacing.xl * 2 },
+  header: { gap: import_ui4.theme.spacing.md, paddingBottom: import_ui4.theme.spacing.md },
+  addBox: { gap: import_ui4.theme.spacing.sm, padding: import_ui4.theme.spacing.md, borderRadius: 16, backgroundColor: import_ui4.theme.colors.surface, ...EDGE },
+  input: {
+    minHeight: 48,
+    paddingHorizontal: import_ui4.theme.spacing.md,
+    borderRadius: 12,
+    backgroundColor: import_ui4.theme.colors.background,
+    color: import_ui4.theme.colors.text,
+    fontSize: 16,
+    ...EDGE
+  },
+  quantity: { width: 110 },
+  more: { flexDirection: "row", gap: import_ui4.theme.spacing.sm },
+  chosen: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: import_ui4.theme.spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: import_ui4.theme.spacing.md,
+    borderRadius: 12,
+    backgroundColor: import_ui4.theme.colors.background,
+    ...EDGE
+  },
+  suggestions: { borderRadius: 12, overflow: "hidden", ...EDGE },
+  suggestion: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: import_ui4.theme.spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: import_ui4.theme.spacing.md,
+    backgroundColor: import_ui4.theme.colors.surface,
+    borderBottomWidth: import_react_native6.StyleSheet.hairlineWidth,
+    borderBottomColor: import_ui4.theme.colors.border
+  },
+  pressed: { opacity: 0.6 },
+  tabs: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 999, backgroundColor: import_ui4.theme.colors.surfaceSunken },
+  tab: { flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+  tabOn: { backgroundColor: import_ui4.theme.colors.surface },
+  line: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: import_ui4.theme.spacing.md,
+    minHeight: 60,
+    padding: import_ui4.theme.spacing.md,
+    borderRadius: 16,
+    backgroundColor: import_ui4.theme.colors.surface,
+    ...EDGE
+  },
+  empty: { textAlign: "center", paddingVertical: import_ui4.theme.spacing.xl }
 });
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
@@ -2312,11 +2819,15 @@ var styles4 = import_react_native4.StyleSheet.create({
   ARRIVAL_DECISIONS,
   ARRIVAL_MISSING,
   ARRIVAL_SHORT,
+  EMPTY_PAD_DRAFT,
+  OrderPadScreen,
   OrdersScreen,
+  PAD_TILL_FLAG,
   PUT_AWAY_STOCK,
   PUT_AWAY_STORE,
   ReceiveOrderScreen,
   ReceiveScreen,
+  addPadLine,
   addPurchaseOrderLine,
   arrivalLabel,
   buildTillSlipEscPos,
@@ -2325,6 +2836,7 @@ var styles4 = import_react_native4.StyleSheet.create({
   createPurchaseOrder,
   describeTillSend,
   dispatchTillPrint,
+  fetchPad,
   fetchPendingTillPrints,
   fetchPurchaseOrder,
   fetchPurchaseOrders,
@@ -2334,13 +2846,24 @@ var styles4 = import_react_native4.StyleSheet.create({
   formatMoney,
   formatQty,
   markPurchaseOrderArrived,
+  mayRemovePadLine,
+  padAccess,
+  padAge,
+  padAtTill,
+  padLineBody,
+  padQuantity,
   planPutAway,
   postGoodsReceipt,
   postGrnSupplierInvoice,
   postStoreRoomInheritOrder,
+  readPad,
+  readPadLine,
+  removePadLine,
   retargetArrival,
   sendPurchaseOrder,
   sendPurchaseOrderToSupplier,
+  setPadLineOrdered,
+  splitPad,
   tallyWords,
   toNum,
   toggleDamaged

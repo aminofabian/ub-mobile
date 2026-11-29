@@ -16,6 +16,8 @@ export type OwnerAccess = {
   orders: boolean;
   /** The low and out of stock lists (`catalog.items.read`). */
   stock: boolean;
+  /** Changing products: prices, barcodes, sold by weight, variants (`catalog.items.write`). Looking needs only `stock`. */
+  editProducts: boolean;
   /** Setting how much of an item is on the shelf (`inventory.write`, or a stock manager). */
   writeStock: boolean;
   /** Who owes the shop what (`credits.customers.read`). */
@@ -28,6 +30,15 @@ export type OwnerAccess = {
    * the two the screen opens and then fails, so neither alone is offered.
    */
   receive: boolean;
+  /**
+   * What suppliers delivered and what each is still owed (`purchasing.path_b.read` or `purchasing.payment.read`, either
+   * of which the server accepts for the list of deliveries).
+   */
+  supplies: boolean;
+  /** Writing down a payment made to a supplier (`purchasing.payment.write`). */
+  paySuppliers: boolean;
+  /** Changing how the shop's apps look: its name, logo and colours (`business.manage_settings`). */
+  look: boolean;
   /** Selling from the back office: the till's own permission, `sales.sell`. */
   sell: boolean;
   /** The counter invoices, and what is owed on them (`grocery.invoices.read`). */
@@ -46,25 +57,47 @@ export function ownerAccess(person: AccessUser): OwnerAccess {
     takings: has(user, 'finance.reports.read'),
     orders: has(user, 'storefront.orders.read'),
     stock: has(user, 'catalog.items.read'),
+    editProducts: has(user, 'catalog.items.write'),
     writeStock: stockAppMayWrite(user),
     credit: has(user, 'credits.customers.read'),
     recordPayments: has(user, 'credits.claims.review'),
     receive: has(user, 'purchasing.path_a.read') && has(user, 'purchasing.path_a.write'),
+    supplies: has(user, 'purchasing.path_b.read') || has(user, 'purchasing.payment.read'),
+    paySuppliers: has(user, 'purchasing.payment.write'),
+    look: has(user, 'business.manage_settings'),
     sell: has(user, 'sales.sell'),
     invoices: has(user, 'grocery.invoices.read'),
   };
 }
 
-export type OwnerTab = 'Sell' | 'Today' | 'Invoices' | 'Orders' | 'Stock' | 'Credit' | 'More';
+export type OwnerTab = 'Sell' | 'Today' | 'Orders' | 'Stock' | 'More';
 
-/** The tabs this person gets, in order. Today and More are always there: Today says what it cannot show, and More signs out. */
+/**
+ * Screens that used to be tabs. Keeping them off the bar is what makes a five-slot bar possible: at seven, the labels
+ * were set at 10.5pt with Dynamic Type switched off, and "Invoices" still clipped. They are opened from More now.
+ */
+export type OwnerSection = 'Invoices' | 'Credit';
+
+/** Anywhere the owner screens can send a person: a tab, or a screen reached from More. */
+export type OwnerPlace = OwnerTab | OwnerSection;
+
+/**
+ * The tabs this person gets, in order. Today and More are always there: Today says what it cannot show, and More signs
+ * out. The bar never holds more than five places, so Invoices and Credit never appear here; see `moreSections`.
+ */
 export function visibleTabs(access: OwnerAccess): OwnerTab[] {
   // Selling comes first for anyone who may: it is the job the shop actually does.
   const tabs: OwnerTab[] = access.sell ? ['Sell', 'Today'] : ['Today'];
-  if (access.invoices) tabs.push('Invoices');
   if (access.orders) tabs.push('Orders');
   if (access.stock) tabs.push('Stock');
-  if (access.credit) tabs.push('Credit');
   tabs.push('More');
   return tabs;
+}
+
+/** The screens that live inside More, in the order More should list them. */
+export function moreSections(access: OwnerAccess): OwnerSection[] {
+  const sections: OwnerSection[] = [];
+  if (access.invoices) sections.push('Invoices');
+  if (access.credit) sections.push('Credit');
+  return sections;
 }

@@ -34,7 +34,7 @@ import {
   tint,
   zoneFor,
 } from '@kiosk/staff';
-import { Banner, Button, Text } from '@kiosk/ui';
+import { Banner, Button, Text, brandSheet } from '@kiosk/ui';
 import { addItem, basketProblemWords, basketTotalCents, claimBasket, emptyBasket, removeLine, setQuantity } from '../lib/basket';
 import { MAX_DRAFTS, dropDraft, draftsFor, parkDraft, resumeDraft } from '../lib/drafts';
 import { forwardsOf, leftByOthers, unsentFor } from '../lib/forward';
@@ -104,8 +104,8 @@ function HomeAction({
  * selling — just the work they are here for. Selling needs `grocery.invoices.create`; this person does not have it.
  */
 function StockOnlyHome({ navigation }: Props) {
-  const { branchName, modes, mayOrder, signOut } = useGrocerySession();
-  const openStock = (screen: 'EditStock' | 'Spoils' | 'Order') => {
+  const { branchName, modes, mayOrder, padOffered, signOut, leave } = useGrocerySession();
+  const openStock = (screen: 'EditStock' | 'Spoils' | 'Order' | 'OrderPad') => {
     openTab('StockTab', screen);
   };
   return (
@@ -150,11 +150,27 @@ function StockOnlyHome({ navigation }: Props) {
             onPress={() => openStock('Order')}
           />
         ) : null}
-        {!modes.includes('stockEdit') && !modes.includes('spoils') && !mayOrder ? (
+        {padOffered ? (
+          <HomeAction
+            icon="clipboard-outline"
+            title="Order pad"
+            subtitle="Note what has run out, for whoever orders"
+            accent={AMBER.primary}
+            onPress={() => openStock('OrderPad')}
+          />
+        ) : null}
+        {!modes.includes('stockEdit') && !modes.includes('spoils') && !mayOrder && !padOffered ? (
           <Banner tone="info">
             You are signed in, but the shop has not switched on any job for you here yet. Ask the owner to allow selling
             or stock edits.
           </Banner>
+        ) : null}
+        {leave ? (
+          <Pressable onPress={leave.go} style={homeStyles.signOut} accessibilityRole="button" accessibilityLabel={leave.label}>
+            <MartText variant="label" color={MART.ink}>
+              {leave.label}
+            </MartText>
+          </Pressable>
         ) : null}
         <Pressable onPress={() => void signOut()} style={homeStyles.signOut} accessibilityRole="button" accessibilityLabel="Sign out">
           <MartText variant="label" color={MART.danger}>
@@ -173,7 +189,7 @@ export function InvoiceBuilderScreen(props: Props) {
 }
 
 function SellCounter({ navigation }: Props) {
-  const { api, tenantId, userId, branchId, branchName, modes, mayOrder, renderScanner, signOut, user } =
+  const { api, tenantId, userId, branchId, branchName, modes, mayOrder, padOffered, renderScanner, signOut, user, leave } =
     useGrocerySession();
   const insets = useSafeAreaInsets();
   const now = useNow();
@@ -394,12 +410,19 @@ function SellCounter({ navigation }: Props) {
         onPress: () => openTab('StockTab', 'Order'),
       });
     }
+    if (padOffered) {
+      actions.push({
+        text: 'Order pad',
+        onPress: () => openTab('StockTab', 'OrderPad'),
+      });
+    }
+    if (leave) actions.push({ text: leave.label, onPress: leave.go });
     actions.push(
       { text: 'Sign out', style: 'destructive', onPress: () => void confirmSignOut() },
       { text: 'Close', style: 'cancel' },
     );
     Alert.alert(branchName ?? 'Your counter', 'Grocery counter', actions);
-  }, [branchName, confirmSignOut, mayOrder, navigation]);
+  }, [branchName, confirmSignOut, leave, mayOrder, navigation, padOffered]);
 
 
   return (
@@ -669,7 +692,7 @@ function SellCounter({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: AMBER.page },
   top: { paddingHorizontal: SPACE.md, paddingTop: 2 },
   menuBtn: {
@@ -826,9 +849,9 @@ const styles = StyleSheet.create({
   },
   barText: { flex: 1, gap: 1 },
   barTitle: { fontFamily: FONT.bold, fontWeight: WEIGHT.bold, fontSize: 18, lineHeight: 22, letterSpacing: -0.3 },
-});
+}));
 
-const homeStyles = StyleSheet.create({
+const homeStyles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: AMBER.page },
   hero: {
     backgroundColor: MART.fallbackPrimary,
@@ -867,4 +890,4 @@ const homeStyles = StyleSheet.create({
     backgroundColor: MART.paperSunken,
     alignItems: 'center',
   },
-});
+}));

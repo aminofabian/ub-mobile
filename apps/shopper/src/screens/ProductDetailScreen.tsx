@@ -3,13 +3,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTenant } from '../lib/TenantContext';
 import { useProduct } from '../hooks/useProduct';
 import { useCart } from '../hooks/useCart';
 import { Capsule } from '../components/Capsule';
-import { Coast } from '../components/Coast';
+import { Coast, COAST_SWELL } from '../components/Coast';
 import { ProductDetailSkeleton } from '../components/Skeleton';
 import { StateBlock } from '../components/StateBlock';
 import { landFeel, stepFeel } from '../lib/haptics';
@@ -23,8 +31,6 @@ import {
   SPACE,
   TILE,
   TYPE,
-  ZONE,
-  zoneFor,
 } from '../theme/mart';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProductDetail'>;
@@ -35,19 +41,32 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
   const mart = martFromTenant(tenant);
   const { data: product, isLoading, error, refetch } = useProduct(tenant.slug, itemId);
-  const { addToBasket, refused } = useCart(tenant.slug);
+  const { addToBasket, refused, quantityFor } = useCart(tenant.slug);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>();
   const [added, setAdded] = useState(false);
   const { width } = useWindowDimensions();
-  // The product stands on its section's colour. A product that names no section stands on sun yellow.
-  const categoryId = (product as { categoryId?: string | null } | undefined)?.categoryId;
-  const zone = categoryId ? zoneFor(categoryId) : ZONE.sun;
-  const zoneInk = onFill(zone).primary;
+  // The product stands on the shop's own colour — the back of its card on the shelf, opened out to a whole stage.
+  const stage = mart.primary;
+  const on = mart.onPrimary;
 
   useLayoutEffect(() => {
-    navigation.setOptions({ headerStyle: { backgroundColor: zone }, headerTintColor: zoneInk });
-  }, [navigation, zone, zoneInk]);
+    navigation.setOptions({ headerStyle: { backgroundColor: stage }, headerTintColor: on.primary });
+  }, [navigation, stage, on.primary]);
+
+  // The stage arrives once, as the screen opens: the plate swells into place and the shape behind it opens out.
+  const still = useReducedMotion();
+  const arrive = useSharedValue(still ? 1 : 0);
+  useEffect(() => {
+    arrive.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.23, 1, 0.32, 1) });
+  }, [arrive]);
+  const plateIn = useAnimatedStyle(() => ({
+    opacity: interpolate(arrive.value, [0, 0.6], [0, 1], 'clamp'),
+    transform: [{ scale: interpolate(arrive.value, [0, 1], [0.9, 1]) }],
+  }));
+  const discIn = useAnimatedStyle(() => ({
+    transform: [{ scale: interpolate(arrive.value, [0, 1], [0.7, 1]) }],
+  }));
 
   useEffect(() => {
     if (!added) return;
@@ -86,6 +105,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const effectiveItemId = selectedVariantId ?? itemId;
   // What the shop said when it would not take this item, once the basket has told it.
   const refusal = refused[effectiveItemId];
+  // How many are already in the basket: the page says so in the same turn of colours as the card's back.
+  const inBasket = quantityFor(effectiveItemId);
 
   function handleAddToCart() {
     addToBasket(
@@ -102,36 +123,61 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     setAdded(true);
   }
 
-  const tileSize = width - GUTTER * 2;
-  const on = mart.onPrimary;
+  const plateSize = Math.min(Math.round(width * 0.62), 280);
+  const onInk = onFill(MART.ink);
 
   return (
     <View style={styles.shell}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.landAbove, { backgroundColor: zone }]} />
-        <Coast color={zone} height={Math.round(tileSize * 0.56)} />
-        <View style={[styles.imageWell, { width: tileSize, height: tileSize }]}>
-          {image ? (
-            <Image
-              source={{ uri: image }}
-              style={styles.image}
-              contentFit="contain"
-              transition={180}
-              accessibilityLabel={name}
-            />
-          ) : (
-            <Text style={styles.imageLetter}>{name.slice(0, 1).toUpperCase()}</Text>
-          )}
-        </View>
-
-        <View style={styles.content}>
-          <Text accessibilityRole="header" style={styles.name}>
+        <View style={[styles.landAbove, { backgroundColor: stage }]} />
+        <View style={[styles.stage, { backgroundColor: stage }]}>
+          <Animated.View pointerEvents="none" style={[styles.disc, { backgroundColor: on.wash }, discIn]} />
+          {/* The product on a round plate. A photograph is let stand a little proud of the plate's rim. */}
+          <Animated.View
+            style={[
+              styles.plate,
+              { width: plateSize, height: plateSize, backgroundColor: on.wash, borderColor: on.hairline },
+              plateIn,
+            ]}
+          >
+            {image ? (
+              <Image
+                source={{ uri: image }}
+                style={styles.image}
+                contentFit="contain"
+                transition={180}
+                accessibilityLabel={name}
+              />
+            ) : (
+              <Text style={[styles.imageLetter, { color: on.primary }]}>{name.slice(0, 1).toUpperCase()}</Text>
+            )}
+          </Animated.View>
+          <Text accessibilityRole="header" style={[styles.name, { color: on.primary }]}>
             {name}
           </Text>
           {product.variantName ? (
-            <Text style={styles.variantName}>{product.variantName}</Text>
+            <Text style={[styles.variantName, { color: on.secondary }]}>{product.variantName}</Text>
           ) : null}
-          <Text style={styles.price}>{formatMoney(currency, price)}</Text>
+          <View style={styles.priceRow}>
+            <Text style={[styles.price, { color: on.primary, backgroundColor: on.wash }]}>
+              {formatMoney(currency, price)}
+            </Text>
+            {inBasket > 0 ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.inBasket, { color: stage, backgroundColor: on.primary }]}
+              >
+                {`${inBasket} in your basket`}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {/* The stage ends in a coast, not a straight edge. */}
+        <View style={styles.shore}>
+          <Coast color={stage} height={COAST_SWELL} />
+        </View>
+
+        <View style={styles.content}>
 
           {variants.length > 0 ? (
             <View style={styles.section}>
@@ -187,8 +233,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, SPACE.md) }]}>
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total</Text>
-          <Text style={styles.totalValue}>{formatMoney(currency, total)}</Text>
+          <Text style={[styles.totalLabel, { color: onInk.secondary }]}>Total</Text>
+          <Text style={[styles.totalValue, { color: onInk.primary }]}>{formatMoney(currency, total)}</Text>
         </View>
         <View style={styles.actions}>
           <View style={styles.stepper}>
@@ -253,48 +299,78 @@ const styles = StyleSheet.create({
     top: -800,
     height: 800,
   },
-  imageWell: {
-    alignSelf: 'center',
-    marginTop: SPACE.xs,
-    borderRadius: RADIUS.xl,
-    backgroundColor: MART.paperElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
+  stage: {
+    paddingHorizontal: GUTTER,
+    paddingTop: SPACE.sm,
+    paddingBottom: SPACE.lg,
     overflow: 'hidden',
   },
+  // One soft shape on the colour, the same one the card's back carries: a pale disc rising from a corner.
+  disc: {
+    position: 'absolute',
+    width: '92%',
+    aspectRatio: 1,
+    borderRadius: 999,
+    // Wholly below the stage's top edge, so the header never cuts a flat line across it.
+    top: SPACE.md,
+    right: '-38%',
+  },
+  plate: {
+    alignSelf: 'center',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   image: {
-    width: '80%',
-    height: '80%',
+    width: '96%',
+    height: '96%',
   },
   imageLetter: {
     ...TYPE.display,
     fontSize: 96,
     lineHeight: 104,
-    color: MART.paperSunken,
+  },
+  // Where the coast is drawn: the stage's colour running a little way into the page and ending in a curve.
+  shore: {
+    height: COAST_SWELL * 2,
   },
   content: {
     paddingHorizontal: GUTTER,
-    paddingTop: SPACE.xl,
   },
   name: {
     ...TYPE.title,
-    color: MART.ink,
+    marginTop: SPACE.xl,
   },
   variantName: {
     ...TYPE.body,
     marginTop: SPACE.xs,
-    color: MART.inkMuted,
   },
   price: {
     ...TYPE.price,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.8,
+    fontSize: 24,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.pill,
+    overflow: 'hidden',
+  },
+  priceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: SPACE.sm,
     marginTop: SPACE.md,
-    color: MART.ink,
+  },
+  inBasket: {
+    ...TYPE.label,
+    lineHeight: 28,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.pill,
+    overflow: 'hidden',
   },
   section: {
-    marginTop: SPACE.xxl,
+    marginTop: SPACE.xl,
   },
   sectionTitle: {
     ...TYPE.heading,
@@ -343,10 +419,11 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingHorizontal: GUTTER,
-    paddingTop: SPACE.md,
-    borderTopWidth: 1,
-    borderTopColor: MART.border,
-    backgroundColor: MART.paper,
+    paddingTop: SPACE.lg,
+    // A dark tab rising from the foot of the screen, so the one action on the page has a place of its own.
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    backgroundColor: MART.ink,
   },
   totalRow: {
     flexDirection: 'row',
@@ -357,11 +434,9 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     ...TYPE.label,
-    color: MART.inkMuted,
   },
   totalValue: {
     ...TYPE.price,
-    color: MART.ink,
   },
   actions: {
     flexDirection: 'row',

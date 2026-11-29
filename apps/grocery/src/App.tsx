@@ -1,23 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BarcodeScanner, QrScanner } from '@kiosk/barcode';
 import { dropTenantKeepers } from '@kiosk/core';
-import { MART, StaffShell, setUiFace, type PairScannerRenderer, type ScannerRenderer } from '@kiosk/staff';
-import { AppNavigator } from './navigation/AppNavigator';
+import { StaffShell, type PairScannerRenderer, type ScannerRenderer } from '@kiosk/staff';
 import { API_BASE_URL } from './lib/config';
-import { ForwardSenderProvider } from './lib/sender';
-import { GrocerySessionProvider } from './lib/session';
-
-/** Registered family names for San de More Demo — one file per weight. */
-const SANDE = {
-  regular: 'SandeMoreDemo-Regular',
-  medium: 'SandeMoreDemo-Medium',
-  semibold: 'SandeMoreDemo-SemiBold',
-  bold: 'SandeMoreDemo-Bold',
-  black: 'SandeMoreDemo-ExtraBold',
-} as const;
+import { GroceryApp } from './GroceryApp';
 
 // Drawn only when the person chooses to scan a pairing QR: the camera is asked for then, not at start.
 const renderPairScanner: PairScannerRenderer = (props) => <QrScanner {...props} />;
@@ -28,34 +15,11 @@ const renderItemScanner: ScannerRenderer = ({ onBarcode, onClose }) => (
 );
 
 export function App() {
-  const [fontsLoaded, fontsError] = useFonts({
-    [SANDE.regular]: require('../san-de-more-demo/SandeMoreDemo-Regular.otf'),
-    [SANDE.medium]: require('../san-de-more-demo/SandeMoreDemo-Medium.otf'),
-    [SANDE.semibold]: require('../san-de-more-demo/SandeMoreDemo-SemiBold.otf'),
-    [SANDE.bold]: require('../san-de-more-demo/SandeMoreDemo-Bold.otf'),
-    [SANDE.black]: require('../san-de-more-demo/SandeMoreDemo-ExtraBold.otf'),
-  });
-  // Mutate before StaffShell paints so MartText / Banner pick San de More on the first frame.
-  if (fontsLoaded) setUiFace(SANDE);
-
-  if (!fontsLoaded && !fontsError) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: MART.paper }}>
-        <ActivityIndicator color={MART.fallbackPrimary} />
-      </View>
-    );
-  }
-
+  // The typeface is the shell's: it loads Plus Jakarta Sans and paints nothing until the face is ready.
   return (
     <SafeAreaProvider>
       <StaffShell app="grocery" baseURL={API_BASE_URL} renderScanner={renderPairScanner} onRemoved={(shopId) => dropTenantKeepers(shopId)}>
-        {(session) => (
-          <GrocerySessionProvider session={session} renderScanner={renderItemScanner}>
-            <ForwardSenderProvider>
-              <AppNavigator />
-            </ForwardSenderProvider>
-          </GrocerySessionProvider>
-        )}
+        {(session) => <GroceryApp session={session} renderScanner={renderItemScanner} />}
       </StaffShell>
     </SafeAreaProvider>
   );

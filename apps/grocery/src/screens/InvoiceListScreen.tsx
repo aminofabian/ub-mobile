@@ -1,10 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { readFailureWords } from '@kiosk/core';
 import { Gloss, FONT, MART, MartText, RADIUS, SPACE, WEIGHT, onFill } from '@kiosk/staff';
-import { Banner, Button, Text } from '@kiosk/ui';
+import { Banner, Button, Text, brandSheet, ListSkeleton } from '@kiosk/ui';
 import { MartListRow } from '../components/MartListRow';
 import { fetchInvoices } from '../api/grocery-api';
 import { sortInvoices, stateWords, type GroceryInvoice, type InvoiceState } from '../lib/invoices';
@@ -139,13 +139,13 @@ export function InvoiceListScreen({ navigation }: Props) {
             </View>
           )
         }
-        ListFooterComponent={loading && invoices === null ? <ActivityIndicator style={styles.spinner} color={MART.fallbackPrimary} /> : null}
+        ListFooterComponent={loading && invoices === null ? <ListSkeleton /> : null}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   chips: {
     flexDirection: 'row',
@@ -174,4 +174,4 @@ const styles = StyleSheet.create({
   emptyTitle: { textAlign: 'center' },
   emptyCopy: { textAlign: 'center', maxWidth: 280 },
   spinner: { padding: SPACE.lg },
-});
+}));

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CardGloss, FONT, MART, MOTION, RADIUS, SPACE, tint, zoneFor, MartText, onFill, WEIGHT } from '@kiosk/staff';
 import type { CartItem } from '../lib/cart';
@@ -8,6 +8,7 @@ import { itemWords } from '../lib/item-words';
 import { CARD_SURFACE, TABULAR_NUMS } from './CashierPrimitives';
 import { feel } from '../lib/feel';
 import { stockTap } from '../lib/stock-tap';
+import { brandSheet } from '@kiosk/ui';
 
 type Props = {
   item: CartItem & { imageUrl?: string | null };
@@ -31,6 +32,11 @@ type Props = {
    * ghost of it to the basket — measured on press-in so the tap itself is never delayed.
    */
   onPressRect?: (hit: { x: number; y: number; w: number; h: number; initials: string; colour: string }) => void;
+  /**
+   * Turn the card over when it goes into the basket: the back is the shop's colour with the writing reversed out of
+   * it, and it turns face up again when the last one is taken out.
+   */
+  flip?: boolean;
 };
 
 /** The first letter or two of a product name, for the placeholder when there is no photo. */
@@ -46,7 +52,7 @@ function initials(name: string): string {
  */
 export const ProductTile = React.memo(ProductTileInner);
 
-function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, columns = 3, onAdd, onSetQuantity, onPressRect }: Props) {
+function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, columns = 3, onAdd, onSetQuantity, onPressRect, flip = false }: Props) {
   const words = itemWords(item);
   const accent = zoneFor(item.name);
   const blocked = Boolean(words.blocked);
@@ -88,6 +94,54 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
     prevQty.current = quantity;
   }, [quantity, pop]);
 
+  // Which side is drawn. It trails `inCart` by half a turn: the card swings edge-on, changes sides while it is too
+  // thin to see, and swings flat again — so it comes to rest untransformed and one tree of views serves both sides.
+  const [turned, setTurned] = useState(inCart);
+  const turn = useRef(new Animated.Value(0)).current;
+  const still = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => {
+        if (live) still.current = on;
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!flip) return;
+    if (turned === inCart) {
+      // The second half of a turn, or a turn called off part-way: settle flat from wherever the card is.
+      Animated.timing(turn, { toValue: 0, duration: FLIP_HALF, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      return;
+    }
+    if (still.current) {
+      setTurned(inCart);
+      return;
+    }
+    const away = Animated.timing(turn, { toValue: 1, duration: FLIP_HALF, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    away.start(({ finished }) => {
+      if (!finished) return;
+      turn.setValue(-1);
+      setTurned(inCart);
+    });
+    return () => away.stop();
+  }, [flip, inCart, turned, turn]);
+  const back = flip && turned;
+  // The arriving side settles as the card comes flat: the product swells into its plate and the shapes behind it
+  // open out. Driven by the turn itself, so it costs nothing and can never fall out of step with it.
+  const settle = turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.8, 1, 1] });
+  const bloom = turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.55, 1, 1] });
+  const on = onFill(MART.fallbackPrimary);
+  // While the card is still turning over, each side keeps what it had: the stepper arrives with the back and leaves
+  // with it, showing the last count rather than a nought on the way out.
+  const lastQty = useRef(quantity);
+  if (inCart) lastQty.current = quantity;
+  const shownQty = inCart ? quantity : lastQty.current;
+  const stepperShown = (flip ? turned : inCart) && !weighed;
+
   const commit = () => {
     const n = Math.max(0, Math.trunc(Number(typed.replace(/[^0-9]/g, '')) || 0));
     onSetQuantity(n);
@@ -125,8 +179,9 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
         styles.tile,
         { maxWidth: `${Math.floor(100 / columns) - 1.5}%` },
         blocked && styles.dim,
-        out && !armed && styles.dim,
+        out && !armed && !back && styles.dim,
         armed && styles.armed,
+        back && styles.back,
         {
           transform: [
             // perspective first, so the tilt below reads as depth rather than a skew
@@ -134,6 +189,9 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
             { translateY: lit.interpolate({ inputRange: [0, 1], outputRange: [0, -5] }) },
             { rotateX: lit.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-7deg'] }) },
             { rotateY: lit.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '4deg'] }) },
+            { rotateY: turn.interpolate({ inputRange: [-1, 1], outputRange: ['-90deg', '90deg'] }) },
+            // the card lifts a little as it turns and sets down as it lands
+            { scale: turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [1.05, 1, 1.05] }) },
             { scale: pop },
             { scale: lit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) },
           ],
@@ -143,6 +201,12 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
       {/* The gloss of the tile itself: clipped to the card's radius, painted under the content so no letter
           sits under it. What you see is the white of the card catching light, not a wash over the words. */}
       <CardGloss />
+      {/* The back's own colour goes over the gloss's ivory body and under everything the cashier reads. */}
+      {back ? (
+        <View style={styles.backFill} pointerEvents="none">
+          <Animated.View style={[styles.backArc, { backgroundColor: on.wash, transform: [{ scale: bloom }] }]} />
+        </View>
+      ) : null}
       <View style={styles.gloss} pointerEvents="none">
         <Animated.View
           style={[styles.pressStreak, { opacity: lit.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] }) }]}
@@ -161,13 +225,25 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
         onPress={tapsToAdd ? onTap : undefined}
         disabled={blocked}
         accessibilityRole="button"
-        accessibilityLabel={[item.name, words.price, words.stock, words.blocked].filter(Boolean).join(', ')}
+        accessibilityLabel={[
+          item.name,
+          words.price,
+          words.stock,
+          words.blocked,
+          inCart ? (weighed ? 'in basket' : `${quantity} in basket`) : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         style={styles.body}
       >
-        <View style={[styles.well, { backgroundColor: tint(accent, 0.16) }]}>
+        <View style={[styles.well, { backgroundColor: back ? 'transparent' : tint(accent, 0.16) }]}>
           {/* the same view-based light as the card, so the well shines identically at any tile size */}
-          <View style={styles.wellLight} pointerEvents="none" />
-          <View style={styles.wellRim} pointerEvents="none" />
+          {back ? null : (
+            <>
+              <View style={styles.wellLight} pointerEvents="none" />
+              <View style={styles.wellRim} pointerEvents="none" />
+            </>
+          )}
           <Animated.Image
             source={SHEEN}
             style={[
@@ -179,36 +255,54 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
             ]}
             resizeMode="stretch"
           />
-          {item.imageUrl ? (
-            <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" />
-          ) : (
-            <MartText variant="title" color={tint(MART.ink, 0.62)}>
-              {initials(item.name)}
-            </MartText>
-          )}
+          {/* On the back the product sits on a round plate, lifted off the colour, rather than filling a box. */}
+          <Animated.View
+            style={[
+              back ? styles.plate : styles.plateFlat,
+              back && { backgroundColor: on.wash, borderColor: on.hairline },
+              { transform: [{ scale: settle }] },
+            ]}
+          >
+            {item.imageUrl ? (
+              <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" />
+            ) : (
+              <MartText variant="title" color={back ? on.primary : tint(MART.ink, 0.62)}>
+                {initials(item.name)}
+              </MartText>
+            )}
+          </Animated.View>
           {weighed ? (
             <View style={styles.badge}>
               <Ionicons name="scale-outline" size={13} color={MART.inkMuted} />
             </View>
           ) : null}
-          {inCart ? (
-            <View style={styles.cartBadge}>
-              <MartText variant="shelf" color={onFill(MART.fallbackPrimary).primary} style={TABULAR_NUMS}>
-                {weighed ? '✓' : `${quantity}`}
+          {(flip ? turned : inCart) ? (
+            <View style={[styles.cartBadge, back && { backgroundColor: on.primary }]}>
+              <MartText variant="shelf" color={back ? MART.fallbackPrimary : on.primary} style={TABULAR_NUMS}>
+                {weighed ? '✓' : `${shownQty}`}
               </MartText>
             </View>
           ) : null}
           {out ? (
-            <View style={[styles.outVeil, armed && styles.outVeilArmed]}>
-              <MartText variant="shelf" color={armed ? MART.warning : MART.danger}>
-                {armed ? 'SELL ANYWAY?' : 'OUT'}
-              </MartText>
-            </View>
+            back ? (
+              // On the back the product stays in view; "out" is a tag at the foot of the plate, not a veil over it.
+              <View style={[styles.outTag, { backgroundColor: on.primary }]}>
+                <MartText variant="shelf" color={MART.danger}>
+                  OUT
+                </MartText>
+              </View>
+            ) : (
+              <View style={[styles.outVeil, armed && styles.outVeilArmed]}>
+                <MartText variant="shelf" color={armed ? MART.warning : MART.danger}>
+                  {armed ? 'SELL ANYWAY?' : 'OUT'}
+                </MartText>
+              </View>
+            )
           ) : null}
         </View>
 
         <View style={styles.info}>
-        <MartText variant="label" numberOfLines={3} style={styles.name}>
+        <MartText variant="label" numberOfLines={3} {...(back ? { color: on.primary } : {})} style={styles.name}>
           {item.name}
         </MartText>
         {item.variantParent ? (
@@ -223,21 +317,21 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
           // Pinned to the foot of the tile, so the price sits on one line across a row however long the
           // names above it run.
           <View style={styles.foot}>
-            <View style={styles.priceRow}>
+            <View style={[styles.priceRow, back && styles.pricePill, back && { backgroundColor: on.wash }]}>
               {words.price === '-' ? (
-                <MartText variant="price" color={MART.inkQuiet}>
+                <MartText variant="price" color={back ? on.secondary : MART.inkQuiet}>
                   —
                 </MartText>
               ) : (
                 <>
-                  <MartText variant="shelf" color={MART.inkQuiet} style={styles.currency}>
+                  <MartText variant="shelf" color={back ? on.secondary : MART.inkQuiet} style={styles.currency}>
                     KES
                   </MartText>
-                  <MartText variant="price" color={MART.ink} style={[TABULAR_NUMS, styles.price]}>
+                  <MartText variant="price" color={back ? on.primary : MART.ink} style={[TABULAR_NUMS, styles.price]}>
                     {words.byWeight ? words.price.replace(/\s+per kg$/i, '') : words.price}
                   </MartText>
                   {words.byWeight ? (
-                    <MartText variant="shelf" color={MART.inkQuiet} style={styles.currency}>
+                    <MartText variant="shelf" color={back ? on.secondary : MART.inkQuiet} style={styles.currency}>
                       /kg
                     </MartText>
                   ) : null}
@@ -254,7 +348,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
                 {words.stockLevel === 'low' ? <View style={styles.lowDot} /> : null}
                 <MartText
                   variant="meta"
-                  color={words.stockLevel === 'low' ? MART.warning : MART.inkQuiet}
+                  color={back ? on.secondary : words.stockLevel === 'low' ? MART.warning : MART.inkQuiet}
                   numberOfLines={1}
                 >
                   {words.stock}
@@ -267,18 +361,18 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
       </Pressable>
 
       {/* Unit stepper: shown only once a unit item is in the basket. */}
-      {inCart && !weighed ? (
-        <View style={styles.stepper}>
+      {stepperShown ? (
+        <View style={[styles.stepper, back && styles.stepperBack, back && { backgroundColor: on.primary }]} pointerEvents={inCart ? 'auto' : 'none'}>
           <Pressable
             onPress={() => {
               feel.select();
               onSetQuantity(quantity - 1);
             }}
-            style={({ pressed }) => [styles.stepBtn, pressed && styles.stepBtnPressed]}
+            style={({ pressed }) => [styles.stepBtn, back && styles.stepBtnBack, pressed && (back ? styles.stepBtnBackPressed : styles.stepBtnPressed)]}
             accessibilityLabel={`One fewer ${item.name}`}
             hitSlop={6}
           >
-            <Ionicons name={quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color={quantity <= 1 ? MART.danger : MART.ink} />
+            <Ionicons name={shownQty <= 1 ? 'trash-outline' : 'remove'} size={16} color={shownQty <= 1 ? MART.danger : back ? MART.fallbackPrimary : MART.ink} />
           </Pressable>
           {editing ? (
             <TextInput
@@ -288,7 +382,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
               autoFocus
               placeholder={String(quantity)}
               placeholderTextColor={MART.inkQuiet}
-              style={[styles.qtyInput, TABULAR_NUMS]}
+              style={[styles.qtyInput, TABULAR_NUMS, back && { color: MART.fallbackPrimary }]}
               onBlur={commit}
               onSubmitEditing={commit}
               returnKeyType="done"
@@ -300,7 +394,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
               hitSlop={4}
               accessibilityLabel={`${quantity}, tap to type`}
             >
-              <MartText variant="heading" style={TABULAR_NUMS}>{quantity}</MartText>
+              <MartText variant="heading" {...(back ? { color: MART.fallbackPrimary } : {})} style={TABULAR_NUMS}>{shownQty}</MartText>
             </Pressable>
           )}
           <Pressable
@@ -308,11 +402,11 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
               feel.select();
               onSetQuantity(quantity + 1);
             }}
-            style={({ pressed }) => [styles.stepBtn, pressed && styles.stepBtnPressed]}
+            style={({ pressed }) => [styles.stepBtn, back && styles.stepBtnBack, pressed && (back ? styles.stepBtnBackPressed : styles.stepBtnPressed)]}
             accessibilityLabel={`One more ${item.name}`}
             hitSlop={6}
           >
-            <Ionicons name="add" size={16} color={MART.ink} />
+            <Ionicons name="add" size={16} color={back ? MART.fallbackPrimary : MART.ink} />
           </Pressable>
         </View>
       ) : null}
@@ -320,9 +414,12 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
   );
 }
 
+/** Half a turn, in milliseconds: edge-on, then flat again. The whole flip is twice this. */
+const FLIP_HALF = 130;
+
 const SHEEN = require('../../assets/gloss-sheen.png');
 
-const styles = StyleSheet.create({
+const styles = brandSheet(() => StyleSheet.create({
   tile: {
     flex: 1,
     // A tile has to look like it is above the shelf, not printed on it: a real drop shadow, not the token's whisper.
@@ -337,6 +434,26 @@ const styles = StyleSheet.create({
   // price sits on the same line across a row.
   body: { flex: 1 },
   dim: { opacity: 0.55 },
+  // The back of the card: the shop's colour all over, written on with whatever `onFill` says clears it.
+  back: { backgroundColor: MART.fallbackPrimary, borderColor: MART.fallbackPrimary },
+  backFill: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.lg, backgroundColor: MART.fallbackPrimary, overflow: 'hidden' },
+  // One soft shape on the colour, so the back has depth instead of being a flat slab: a pale disc rising from a corner.
+  backArc: { position: 'absolute', width: '125%', aspectRatio: 1, borderRadius: 999, top: '-34%', right: '-50%' },
+  plateFlat: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  plate: {
+    height: '80%',
+    aspectRatio: 1,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outTag: { position: 'absolute', bottom: 2, alignSelf: 'center', paddingHorizontal: 7, paddingVertical: 1, borderRadius: RADIUS.pill },
+  pricePill: { alignSelf: 'flex-start', paddingHorizontal: SPACE.sm, paddingVertical: 1, borderRadius: RADIUS.pill, marginLeft: -3 },
+  stepperBack: { marginHorizontal: SPACE.xs, marginBottom: SPACE.xs },
+  stepBtnBack: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  stepBtnBackPressed: { backgroundColor: tint(MART.fallbackPrimary, 0.14) },
   // Armed to sell an out-of-stock item: full opacity with an amber edge, so the override is obvious.
   armed: { borderColor: MART.warning, borderWidth: 1.5 },
   gloss: {
@@ -464,4 +581,4 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingVertical: 0,
   },
-});
+}));

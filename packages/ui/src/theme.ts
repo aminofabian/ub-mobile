@@ -4,11 +4,18 @@
  * sign-in / stock / order screens — picks up the new look without a rewrite. For richer tokens (the type
  * scale, zones, onFill) import from `@kiosk/staff` (`MART`, `TYPE`, `Screen`, `Tile`, `MartButton`).
  */
+import { shopBrand } from './brand';
+
 export const theme = {
   colors: {
-    // Amber is the accent only (the primary button, active states), not a fill background.
-    primary: '#F08A24',
-    primaryDark: '#D97515',
+    // The green is the accent only (the primary button, active states), not a fill background.
+    // Read from the shop being worked in (see `brand.ts`): a shop's own colour once it is open, the Kiosk green before.
+    get primary(): string {
+      return shopBrand().primary;
+    },
+    get primaryDark(): string {
+      return shopBrand().primaryDeep;
+    },
     /** The ground of every screen: the counter's warm cream. */
     background: '#FBF7F1',
     /** Cards and fields: pure white, set apart by a hairline, not a shadow. */

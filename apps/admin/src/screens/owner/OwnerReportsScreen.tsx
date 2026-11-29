@@ -12,8 +12,9 @@ import {
   type SalesHour,
 } from '../../lib/sales-intelligence';
 import { useLoaded } from '../../lib/use-loaded';
-import { HAIRLINE, MART, RADIUS, SHADOW, SPACE, tint, zoneFor } from '../../theme/mart';
+import { MART, RADIUS, SPACE, tint, zoneFor } from '../../theme/mart';
 import { Appear, MartText, MiniTile } from '../../theme/mart-ui';
+import { Money } from '@kiosk/staff';
 
 const REFRESH_MS = 120_000;
 const DAYS = 10;
@@ -190,9 +191,7 @@ export function OwnerReportsScreen({ api }: Props) {
           <MartText variant="meta" color={MART.inkMuted}>
             Profit kept
           </MartText>
-          <MartText variant="heading" color={MART.ink}>
-            {kesOrDash(r.totalProfitCents)}
-          </MartText>
+          <Money variant="heading" color={MART.ink} text={kesOrDash(r.totalProfitCents)} />
         </View>
       </Appear>
 
@@ -221,7 +220,7 @@ export function OwnerReportsScreen({ api }: Props) {
                     <MartText variant="label" numberOfLines={1} style={{ flex: 1 }}>
                       {i + 1}. {s.name}
                     </MartText>
-                    <MartText variant="price">{kesOrDash(s.revenueCents)}</MartText>
+                    <Money variant="price" text={kesOrDash(s.revenueCents)} />
                   </View>
                   <View style={styles.track}>
                     <View style={[styles.trackFill, { width: `${w}%`, backgroundColor: accent }]} />
@@ -277,7 +276,7 @@ export function OwnerReportsScreen({ api }: Props) {
                     <MartText variant="label" numberOfLines={1} style={{ flex: 1 }}>
                       {c.name}
                     </MartText>
-                    <MartText variant="price">{kesOrDash(c.revenueCents)}</MartText>
+                    <Money variant="price" text={kesOrDash(c.revenueCents)} />
                   </View>
                   <View style={styles.track}>
                     <View style={[styles.trackFill, { width: `${w}%`, backgroundColor: accent }]} />
@@ -298,16 +297,16 @@ const styles = StyleSheet.create({
   content: { padding: SPACE.xl, paddingBottom: SPACE.xxxl, gap: SPACE.lg },
   heroSkeleton: {
     height: 230,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.md,
     backgroundColor: MART.paperSunken,
   },
   hero: {
     padding: SPACE.xl,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.md,
     gap: SPACE.lg,
     backgroundColor: MART.paperElevated,
-    ...HAIRLINE,
-    ...SHADOW.card,
+    borderWidth: 1,
+    borderColor: MART.border,
   },
   heroHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md },
   heroHeadLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },

@@ -22,6 +22,10 @@ type Props = {
   price?: number | null;
   imageUrl?: string | null;
   variantName?: string | null;
+  /** On a card that has turned to its coloured back: the control is the writing colour, its marks the shop's. */
+  inverted?: boolean;
+  /** The widest the open stepper may be: the tile it rides on, less its insets. Left out, it opens to its full width. */
+  maxOpen?: number;
 };
 
 const CHIP = 40;
@@ -31,14 +35,18 @@ const OPEN = 116;
  * A round plus that rides the corner of a product photo. The first tap puts one in the basket and the
  * chip opens along the photo's edge into a stepper; taking the last one out closes it again.
  */
-export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantName }: Props) {
+export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantName, inverted = false, maxOpen }: Props) {
   const tenant = useTenant();
   const { quantityFor, addToBasket } = useCart(tenant.slug);
   const qty = quantityFor(itemId);
   const inCart = qty > 0;
   const facts = { itemId, name, unitPrice: price ?? null, imageUrl: imageUrl ?? null, variantName: variantName ?? null };
   const on = onFill(accent);
+  const fill = inverted ? on.primary : accent;
+  const mark = inverted ? accent : on.primary;
 
+  // Never narrower than the two buttons and a figure between them.
+  const openWidth = Math.max(CHIP * 2 + 20, Math.min(OPEN, maxOpen ?? OPEN));
   const open = useSharedValue(inCart ? 1 : 0);
   const pop = useSharedValue(1);
   useEffect(() => {
@@ -46,7 +54,7 @@ export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantN
   }, [inCart, open]);
 
   const shell = useAnimatedStyle(() => ({
-    width: interpolate(open.value, [0, 1], [CHIP, OPEN]),
+    width: interpolate(open.value, [0, 1], [CHIP, openWidth]),
     transform: [{ scale: pop.value }],
   }));
   const inner = useAnimatedStyle(() => ({ opacity: interpolate(open.value, [0.4, 1], [0, 1], 'clamp') }));
@@ -65,7 +73,7 @@ export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantN
   }
 
   return (
-    <Animated.View style={[styles.shell, { backgroundColor: accent }, shell]}>
+    <Animated.View style={[styles.shell, { backgroundColor: fill }, shell]}>
       {inCart ? (
         <Animated.View style={[styles.stepper, inner]}>
           <Pressable
@@ -75,9 +83,9 @@ export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantN
             accessibilityLabel={`Remove one ${name}`}
             style={styles.hit}
           >
-            <Ionicons name={qty === 1 ? 'trash-outline' : 'remove'} size={18} color={on.primary} />
+            <Ionicons name={qty === 1 ? 'trash-outline' : 'remove'} size={18} color={mark} />
           </Pressable>
-          <Text style={[styles.qty, { color: on.primary }]} accessibilityLiveRegion="polite">
+          <Text style={[styles.qty, { color: mark }]} accessibilityLiveRegion="polite">
             {qty}
           </Text>
         </Animated.View>
@@ -89,7 +97,7 @@ export function QuickAddButton({ itemId, name, accent, price, imageUrl, variantN
         accessibilityLabel={inCart ? `Add another ${name}` : `Add ${name} to basket`}
         style={styles.hit}
       >
-        <Ionicons name="add" size={22} color={on.primary} />
+        <Ionicons name="add" size={22} color={mark} />
       </Pressable>
     </Animated.View>
   );

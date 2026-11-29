@@ -54,8 +54,20 @@ export type EntryStage =
 
 export interface EntryQuestions {
   app: StaffApp;
+  /**
+   * The other apps this build also carries (the Admin app that holds the Stock screens too). A person who fits any of
+   * them is let in, and the build decides which screens to open from their permissions. Left out, the build is one app
+   * and only `app` counts, as before.
+   */
+  alsoFits?: readonly StaffApp[];
   loadMe: () => Promise<StaffUser>;
   loadBranches: () => Promise<BranchOption[]>;
+  /**
+   * Says whether this person will work the till. For a build that carries the till beside other jobs: the till's
+   * questions are asked only of the people who sell from this phone, so an owner looking at reports is never told the
+   * phone was removed as a till. Left out, everyone is asked, as in the Cashier.
+   */
+  usesTill?: (user: StaffUser) => boolean;
   /** Asked only where the phone is a till (the Cashier). Left out, no check is made. */
   checkTill?: (branchId: string) => Promise<TillCheck>;
   /**
@@ -110,8 +122,9 @@ async function settle(
   knownName: string | null | undefined,
   limitMs: number
 ): Promise<EntryStage> {
+  const atTill = questions.usesTill ? questions.usesTill(user) : true;
   const [till, branchName, shiftsDisabled] = await Promise.all([
-    askTill(questions, branchId, limitMs),
+    atTill ? askTill(questions, branchId, limitMs) : Promise.resolve<TillCheck>('unknown'),
     knownName !== undefined ? Promise.resolve(knownName) : branchNameFor(questions, branchId, limitMs),
     shiftsAreOff(questions, limitMs),
   ]);
@@ -122,7 +135,7 @@ async function settle(
   // The shop passed /me but is switched off: every call from here would be turned away, and sales would be saved
   // as "offline" for a server that will refuse them.
   if (till === 'shop_off') return { name: 'shop_off' };
-  notifyOwnerAboutTill(questions, till, branchId);
+  if (atTill) notifyOwnerAboutTill(questions, till, branchId);
   return { name: 'ready', user, branchId, branchName, shiftsDisabled };
 }
 
@@ -142,7 +155,8 @@ async function begin(questions: EntryQuestions, limitMs: number): Promise<EntryS
     return { name: 'no_role', user };
   }
 
-  if (!fitsApp(questions.app, user.permissions)) {
+  const carried = [questions.app, ...(questions.alsoFits ?? [])];
+  if (!carried.some((app) => fitsApp(app, user.permissions))) {
     return { name: 'wrong_app', user, fits: appsThatFit(user.permissions) };
   }
 
