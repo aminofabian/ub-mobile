@@ -31,6 +31,8 @@ type Shift = {
   id?: string;
   status?: string;
   openedAt?: string;
+  /** Who opened it: only they can hand the till over. */
+  openedBy?: string;
   openedByName?: string;
   /** The cash counted into the till when the shift opened. */
   openingCash?: number;

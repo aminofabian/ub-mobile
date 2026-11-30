@@ -9,6 +9,7 @@ import { parseOpeningFloat, suggestedFloat } from '../lib/shift-cash';
 import { usePosStore } from '../store/pos-store';
 import { CashierButton, CashierChip, CashierField, TABULAR_NUMS } from './CashierPrimitives';
 import { DenominationCounter } from './DenominationCounter';
+import { MoveShiftOffer } from './MoveShiftOffer';
 import { Prompt } from './Prompt';
 
 type Props = {
@@ -120,6 +121,8 @@ export function OpenShiftSheet({ visible, api, branchId, reason, onClose, onOpen
         />
       ) : (
         <View style={styles.body}>
+          {/* A shift of yours left on a till that lost power: carry it on here instead of opening a second one. */}
+          <MoveShiftOffer active={visible} api={api} branchId={branchId} onMoved={() => onOpened()} />
           <MartText variant="body" color={MART.inkMuted}>
             {reason === 'retry'
               ? 'No shift is open, so the shop did not take this sale. Open one here and the sale is sent straight after.'

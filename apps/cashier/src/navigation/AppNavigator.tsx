@@ -26,6 +26,8 @@ function TabScreen({ children }: { children: React.ReactNode }) {
 }
 import { ShiftScreen } from '../screens/ShiftScreen';
 import { PosWorkspaceScreen } from '../screens/PosWorkspaceScreen';
+import { IncomingHandoverSheet } from '../components/HandoverSheets';
+import { usePosStore } from '../store/pos-store';
 import { NewProductScreen } from '../screens/NewProductScreen';
 import { WebOrdersScreen } from '../screens/WebOrdersScreen';
 import { ServicesScreen } from '../screens/ServicesScreen';
@@ -110,7 +112,17 @@ function CashierTabs({ shared }: { shared: Shared }) {
   const { api, tenant, branchId, branchName, person, shiftsDisabled, setupContext, learn, onLogout, leave } = shared;
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);
+  const openShiftId = usePosStore((state) => state.currentShift?.id ?? 'none');
+  const mayTakeTill = person.permissions.includes('shifts.open');
   return (
+    <>
+    {/* A colleague handing this till over: asks the signed-in cashier to count and confirm, on any tab. */}
+    <IncomingHandoverSheet
+      api={api}
+      branchId={branchId}
+      enabled={!shiftsDisabled && mayTakeTill}
+      lookKey={`${person.userId}:${openShiftId}`}
+    />
     <Tab.Navigator
       screenListeners={{ tabPress: () => feel.select() }}
       screenOptions={({ route }) => ({
@@ -189,6 +201,7 @@ function CashierTabs({ shared }: { shared: Shared }) {
         )}
       </Tab.Screen>
     </Tab.Navigator>
+    </>
   );
 }
 

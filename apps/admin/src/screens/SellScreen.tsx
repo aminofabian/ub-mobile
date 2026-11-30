@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   cashSuggestions,
@@ -29,6 +29,7 @@ import { brandSheet } from '@kiosk/ui';
 // The till's own sense of touch, so a tap means the same thing here as it does there.
 import { feel } from '@kiosk/cashier/src/lib/feel';
 import { paidMoment, type PaidMoment } from '../lib/paid-moment';
+import { findMovableShift, moveShiftHere, type MovableShift } from '../lib/shift-move';
 
 /** One line of the owner's basket: the product, how many, and what it costs each. */
 type Line = { item: StockItem; units: number; eachCents: number };
@@ -240,6 +241,9 @@ export function SellScreen({
    * A sale carries no till device from the back office, so the server looks for a shift with no device — and opens one
    * itself only when the shop runs without shifts. On a shop that uses shifts, the first owner sale has to open one; the
    * same endpoint the till uses does it, at zero float, with a note saying where it came from.
+   *
+   * When the owner's own shift is still open on another till (one that lost power or broke), the owner is asked first
+   * whether to carry that drawer on here, so one day's cash is not split across two shifts.
    */
   const postSale = useCallback(
     async (body: unknown, key: string) => {
@@ -248,11 +252,16 @@ export function SellScreen({
       } catch (error) {
         const said = error instanceof Error ? error.message : '';
         if (!/no open shift/i.test(said)) throw error;
-        await api.post('/api/v1/shifts/open', {
-          branchId,
-          openingCash: 0,
-          notes: 'Opened from the owner app to take a sale.',
-        });
+        const movable = await findMovableShift(api, branchId);
+        if (movable && (await askToMoveShift(movable))) {
+          await moveShiftHere(api, movable.id);
+        } else {
+          await api.post('/api/v1/shifts/open', {
+            branchId,
+            openingCash: 0,
+            notes: 'Opened from the owner app to take a sale.',
+          });
+        }
         return api.post<unknown>('/api/v1/sales', body, { idempotencyKey: key });
       }
     },
@@ -700,3 +709,18 @@ const styles = brandSheet(() => StyleSheet.create({
   paidFigure: { fontSize: 44, lineHeight: 50 },
   confirm: { flex: 2, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: MART.fallbackPrimary },
 }));
+
+/** Whether to carry the owner's shift on another till on here. Resolves once the owner picks; there is no dismissing it. */
+function askToMoveShift(shift: MovableShift): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      `Your shift is open on ${shift.tillLabel}`,
+      'Move it to this phone to keep selling on the same drawer, or open a new shift here with an empty till.',
+      [
+        { text: 'Open a new shift', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Move it here', onPress: () => resolve(true) },
+      ],
+      { cancelable: false }
+    );
+  });
+}

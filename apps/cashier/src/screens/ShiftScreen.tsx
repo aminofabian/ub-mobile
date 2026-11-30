@@ -14,6 +14,8 @@ import { formatMoney, toCents } from '../lib/money';
 import { padAtTill } from '@kiosk/orders';
 import { mayDrawout, mayManageCredit } from '../lib/shop-flags';
 import { DrawoutSheet } from '../components/DrawoutSheet';
+import { MoveShiftOffer } from '../components/MoveShiftOffer';
+import { HandoverSheet } from '../components/HandoverSheets';
 import type { TillPerson } from '../lib/till-person';
 import { SHIFT_NEEDS_CONNECTION, SHIFT_UNKNOWN_OFFLINE } from '../lib/offline-words';
 import { CHECK_WAIT_MS, waitFor } from '../lib/reach';
@@ -135,6 +137,8 @@ export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, s
   const [reasonText, setReasonText] = useState('');
   /** Which cash-counting sheet is open, if any: the opening float or the closing drawer. */
   const [denomSheet, setDenomSheet] = useState<'open' | 'close' | null>(null);
+  /** Handing this till to a colleague, who signs in here to count and confirm with their PIN. */
+  const [handingOver, setHandingOver] = useState(false);
 
   const hold = (on: boolean) => {
     busyRef.current = on;
@@ -455,6 +459,15 @@ export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, s
             ) : null}
           </View>
 
+          {check === 'none' && !offline ? (
+            <MoveShiftOffer
+              active
+              api={api}
+              branchId={branchId}
+              onMoved={() => void refreshShift()}
+            />
+          ) : null}
+
           {check === 'none' ? (
             <View style={styles.card}>
               <View style={styles.cardHead}>
@@ -555,6 +568,25 @@ export function ShiftScreen({ navigation, api, tenantId, branchId, tenantName, s
                 disabled={busy || offline}
                 style={styles.action}
               />
+              {currentShift.openedBy === person.userId && currentShift.id ? (
+                <>
+                  <CashierButton
+                    title="Hand over to a colleague"
+                    icon="swap-horizontal-outline"
+                    variant="secondary"
+                    onPress={() => setHandingOver(true)}
+                    disabled={busy || offline}
+                    style={styles.action}
+                  />
+                  <HandoverSheet
+                    visible={handingOver}
+                    api={api}
+                    branchId={branchId}
+                    shiftId={currentShift.id}
+                    onClose={() => setHandingOver(false)}
+                  />
+                </>
+              ) : null}
             </>
           ) : (
             <View style={styles.card}>

@@ -15,6 +15,13 @@ import {
   findCustomerByPhone,
   lookupCustomerByPhone,
   markWeighed,
+  fetchMovableShifts,
+  fetchHandoverCandidates,
+  requestHandover,
+  fetchIncomingHandovers,
+  acceptHandover,
+  cancelHandover,
+  moveShiftHere,
   openShift,
   pageRows,
   fetchPendingGroceryInvoices,
@@ -173,6 +180,47 @@ test('the shift calls ask for this branch, open with the float, and close on wha
   const body = { countedClosingCash: 12500, cashTakenOut: 10000, varianceReason: 'coins' };
   await closeShift(api, 's-1', body);
   assert.deepEqual(calls[2], { method: 'post', path: '/api/v1/shifts/s-1/close', body, options: { idempotent: true } });
+});
+
+test('a shift left on another till is looked up for this branch and moved here by its id', async () => {
+  const { api, calls } = fakeApi({
+    get: () => [{ id: 's 1', tillLabel: 'Front till' }],
+    post: () => ({ id: 's 1' }),
+  });
+  assert.deepEqual(await fetchMovableShifts(api, 'b 1'), [{ id: 's 1', tillLabel: 'Front till' }]);
+  assert.equal(calls[0]?.path, '/api/v1/shifts/transferable?branchId=b%201');
+
+  await moveShiftHere(api, 's 1');
+  assert.deepEqual(calls[1], {
+    method: 'post',
+    path: '/api/v1/shifts/s%201/transfer',
+    body: undefined,
+    options: { idempotent: true },
+  });
+});
+
+test('a handover asks for colleagues and waiting handovers by branch, and sends count and PIN', async () => {
+  const { api, calls } = fakeApi({ get: () => [{ userId: 'u-2', name: 'Wanjiru' }], post: () => ({ id: 's-2' }) });
+  assert.deepEqual(await fetchHandoverCandidates(api, 'b 1'), [{ userId: 'u-2', name: 'Wanjiru' }]);
+  assert.equal(calls[0]?.path, '/api/v1/shifts/handover-candidates?branchId=b%201');
+  await requestHandover(api, 's 1', 'u-2');
+  assert.deepEqual(calls[1], { method: 'post', path: '/api/v1/shifts/s%201/handovers', body: { toUserId: 'u-2' }, options: undefined });
+  await fetchIncomingHandovers(api, 'b-1');
+  assert.equal(calls[2]?.path, '/api/v1/shifts/handovers/incoming?branchId=b-1');
+  await acceptHandover(api, 'h 1', 950, '1234');
+  assert.deepEqual(calls[3], {
+    method: 'post',
+    path: '/api/v1/shifts/handovers/h%201/accept',
+    body: { countedCash: 950, pin: '1234' },
+    options: { idempotent: true },
+  });
+  await cancelHandover(api, 'h-1');
+  assert.equal(calls[4]?.path, '/api/v1/shifts/handovers/h-1/cancel');
+});
+
+test('a shop that answers with no list offers nothing to move', async () => {
+  const { api } = fakeApi({ get: () => null });
+  assert.deepEqual(await fetchMovableShifts(api, 'b-1'), []);
 });
 
 test('a sale is sent with the key the till holds for it, so the server records it once', async () => {

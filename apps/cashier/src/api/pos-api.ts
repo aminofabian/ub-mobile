@@ -70,6 +70,75 @@ export async function openShift(
   );
 }
 
+/**
+ * Your own shifts still open on another till at this branch — a till that lost power or broke. Offered in place of
+ * opening a second drawer. Empty when there are none.
+ */
+export async function fetchMovableShifts(api: ApiClient, branchId: string): Promise<ShiftResponse[]> {
+  const rows = await api.get<ShiftResponse[]>(`/api/v1/shifts/transferable?branchId=${encodeURIComponent(branchId)}`);
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** Moves your open shift onto this phone: same drawer, float and sales. Safe to send twice. */
+export async function moveShiftHere(api: ApiClient, shiftId: string): Promise<ShiftResponse> {
+  return api.post<ShiftResponse>(`/api/v1/shifts/${encodeURIComponent(shiftId)}/transfer`, undefined, {
+    idempotent: true,
+  });
+}
+
+/** A colleague who could take this till: active, allowed to open shifts here, with a PIN. */
+export type HandoverCandidate = { userId: string; name: string | null };
+
+/** A till handed from one cashier to another. No expected cash: the incoming count is blind. */
+export type ShiftHandover = {
+  id: string;
+  shiftId: string;
+  tillLabel: string | null;
+  fromUserName: string;
+  toUserName: string;
+  status: string;
+  expiresAt: string;
+};
+
+export async function fetchHandoverCandidates(api: ApiClient, branchId: string): Promise<HandoverCandidate[]> {
+  const rows = await api.get<HandoverCandidate[]>(
+    `/api/v1/shifts/handover-candidates?branchId=${encodeURIComponent(branchId)}`
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** Asks a colleague to take the shift open on this phone. They sign in here to count and confirm. */
+export async function requestHandover(api: ApiClient, shiftId: string, toUserId: string): Promise<ShiftHandover> {
+  return api.post<ShiftHandover>(`/api/v1/shifts/${encodeURIComponent(shiftId)}/handovers`, { toUserId });
+}
+
+/** Handovers waiting for the signed-in cashier on this phone. */
+export async function fetchIncomingHandovers(api: ApiClient, branchId: string): Promise<ShiftHandover[]> {
+  const rows = await api.get<ShiftHandover[]>(
+    `/api/v1/shifts/handovers/incoming?branchId=${encodeURIComponent(branchId)}`
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** The incoming cashier's count and PIN. Returns their new shift. Safe to send twice. */
+export async function acceptHandover(
+  api: ApiClient,
+  handoverId: string,
+  countedCash: number,
+  pin: string
+): Promise<ShiftResponse> {
+  return api.post<ShiftResponse>(
+    `/api/v1/shifts/handovers/${encodeURIComponent(handoverId)}/accept`,
+    { countedCash, pin },
+    { idempotent: true }
+  );
+}
+
+/** Calls a handover off: the outgoing cashier cancels, the incoming one declines. */
+export async function cancelHandover(api: ApiClient, handoverId: string): Promise<void> {
+  await api.post(`/api/v1/shifts/handovers/${encodeURIComponent(handoverId)}/cancel`, undefined, { idempotent: true });
+}
+
 /** What the last shift on this till counted at close: the float the next one can start from. Empty when there was none. */
 export async function fetchLastClosed(
   api: ApiClient,
