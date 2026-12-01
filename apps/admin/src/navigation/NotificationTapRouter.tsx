@@ -40,7 +40,7 @@ export function NotificationTapRouter({
     if (!navigationRef.isReady()) return;
     lastActedOn = key;
     const wanted = tapTab(response.notification.request.content.data);
-    if (wanted === 'Invoices' || wanted === 'Credit') {
+    if (wanted === 'Invoices' || wanted === 'Credit' || wanted === 'Drawouts') {
       if (sections.includes(wanted)) navigationRef.navigate(wanted);
       else navigationRef.navigate('Main', { screen: 'Today' }, { pop: true });
     } else {

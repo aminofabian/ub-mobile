@@ -15,8 +15,10 @@ import { API_BASE_URL } from '../lib/config';
 import { emitLiveRefresh, type LiveTopic } from '../lib/live-refresh';
 import { moreSections, ownerAccess, visibleTabs, type OwnerAccess, type OwnerPlace, type OwnerTab } from '../lib/owner-access';
 import { usePendingInvoiceCount } from '../lib/pending-invoices';
+import { shiftsOffered } from '../lib/shifts';
 import { OwnerCreditScreen } from '../screens/owner/OwnerCreditScreen';
 import { OwnerCreditTabScreen } from '../screens/owner/OwnerCreditTabScreen';
+import { OwnerDrawoutsScreen } from '../screens/owner/OwnerDrawoutsScreen';
 import { OwnerMoreScreen } from '../screens/owner/OwnerMoreScreen';
 import { OwnerOrdersScreen } from '../screens/owner/OwnerOrdersScreen';
 import { OwnerBranchesScreen } from '../screens/owner/OwnerBranchesScreen';
@@ -24,6 +26,8 @@ import { OwnerCatalogueScreen } from '../screens/owner/OwnerCatalogueScreen';
 import { OwnerProductScreen } from '../screens/owner/OwnerProductScreen';
 import { OwnerReportsScreen } from '../screens/owner/OwnerReportsScreen';
 import { OwnerSettingsScreen } from '../screens/owner/OwnerSettingsScreen';
+import { OwnerShiftScreen } from '../screens/owner/OwnerShiftScreen';
+import { OwnerShiftsScreen } from '../screens/owner/OwnerShiftsScreen';
 import { OwnerStaffScreen } from '../screens/owner/OwnerStaffScreen';
 import { OwnerStockScreen } from '../screens/owner/OwnerStockScreen';
 import { UnsentBar } from '../components/UnsentBar';
@@ -185,14 +189,16 @@ export function OwnerNavigator({
   );
 
   const sections = useMemo(() => moreSections(access), [access]);
+  // A shop without shifts, or a role that may not read them, gets no way to the Shifts screen and no screen.
+  const showShifts = shiftsOffered(access, shiftsDisabled);
   // Invoices live inside More, so More carries their count; see `usePendingInvoiceCount`.
   const pendingInvoices = usePendingInvoiceCount(api, branchId, access.invoices);
 
   const openPlace = useCallback<Go['place']>(
     (place) => {
       if (!navigationRef.isReady()) return;
-      // Invoices and Credit are no longer tabs; they are ordinary screens above them, reached from More.
-      if (place === 'Invoices' || place === 'Credit') {
+      // Invoices, Credit and Drawouts are not tabs; they are ordinary screens above them, reached from More.
+      if (place === 'Invoices' || place === 'Credit' || place === 'Drawouts') {
         if (!sections.includes(place)) {
           navigationRef.navigate('Main', { screen: 'Today' }, { pop: true });
           return;
@@ -241,6 +247,8 @@ export function OwnerNavigator({
                 ...(pad.read || pad.manage ? { orderPad: () => navigationRef.isReady() && navigationRef.navigate('OrderPad') } : {}),
                 supplier: (supplier) => navigationRef.isReady() && navigationRef.navigate('Supplier', supplier),
                 ...(access.look ? { look: () => navigationRef.isReady() && navigationRef.navigate('Look') } : {}),
+                ...(showShifts ? { shifts: () => navigationRef.isReady() && navigationRef.navigate('Shifts') } : {}),
+                ...(access.approveDrawouts ? { drawouts: () => navigationRef.isReady() && navigationRef.navigate('Drawouts') } : {}),
                 settings: () => navigationRef.isReady() && navigationRef.navigate('Settings'),
               }}
             />
@@ -362,6 +370,38 @@ export function OwnerNavigator({
         <Stack.Screen name="Branches" options={{ title: 'Branches', headerTitle: '' }}>
           {() => <OwnerBranchesScreen api={api} currentBranchId={branchId} />}
         </Stack.Screen>
+        {showShifts ? (
+          <>
+            <Stack.Screen name="Shifts" options={{ title: 'Shifts', headerTitle: '' }}>
+              {({ navigation }) => (
+                <OwnerShiftsScreen
+                  api={api}
+                  branchId={branchId}
+                  branchName={branchName}
+                  onOpenShift={(shift) => navigation.navigate('Shift', shift)}
+                  {...(access.approveDrawouts ? { onOpenDrawouts: () => navigation.navigate('Drawouts') } : {})}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Shift" options={{ title: 'Shift', headerTitle: '' }} getId={({ params }) => params.shiftId}>
+              {({ route, navigation }) => (
+                <OwnerShiftScreen
+                  api={api}
+                  shiftId={route.params.shiftId}
+                  cashierName={route.params.cashierName}
+                  tillLabel={route.params.tillLabel}
+                  onOpenShift={(shiftId) => navigation.push('Shift', { shiftId, cashierName: 'Shift', tillLabel: null })}
+                />
+              )}
+            </Stack.Screen>
+          </>
+        ) : null}
+        {/* Not tied to shifts being on: a shop without shifts still has drawouts, on the till's hidden shift. */}
+        {access.approveDrawouts ? (
+          <Stack.Screen name="Drawouts" options={{ title: 'Drawouts', headerTitle: '' }}>
+            {() => <OwnerDrawoutsScreen api={api} />}
+          </Stack.Screen>
+        ) : null}
       </Stack.Navigator>
     </NavigationContainer>
     {/* Today's milestones from the Sell tab. The Paid moment already marks every sale, so only milestones get a note. */}
@@ -392,6 +432,10 @@ type Opener = {
   /** Absent when the person's permissions do not cover the order pad. */
   orderPad?: () => void;
   look?: () => void;
+  /** Absent when the shop runs without shifts or the person may not read them. */
+  shifts?: () => void;
+  /** Absent when the person may not approve drawouts. */
+  drawouts?: () => void;
   supplier: (supplier: { supplierId: string; name: string }) => void;
   settings: () => void;
 };
@@ -478,6 +522,8 @@ function MainTabs({
               onOpenTab={openPlace}
               onReceive={open.receive}
               onOpenSupplier={open.supplier}
+              {...(open.shifts ? { onOpenShifts: open.shifts } : {})}
+              {...(open.drawouts ? { onOpenDrawouts: open.drawouts } : {})}
             />
           )}
         </Tab.Screen>
@@ -518,6 +564,8 @@ function MainTabs({
             onOpenCredit={open.credit}
             {...(open.orderPad ? { onOpenOrderPad: open.orderPad } : {})}
             {...(open.look ? { onOpenLook: open.look } : {})}
+            {...(open.shifts ? { onOpenShifts: open.shifts } : {})}
+            {...(open.drawouts ? { onOpenDrawouts: open.drawouts } : {})}
             {...(onOpenStockRoom ? { onOpenStockRoom } : {})}
             {...(onOpenCounter ? { onOpenCounter } : {})}
             {...(onOpenTill ? { onOpenTill } : {})}

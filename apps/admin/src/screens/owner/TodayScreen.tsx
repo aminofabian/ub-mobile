@@ -5,6 +5,7 @@ import type { ApiClient } from '@kiosk/core';
 import { Chip, FigureRow, Notice, NumberTile, Panel, RecentSalesFeed, Row, SectionHead, SkeletonRows } from '../../components/owner-ui';
 import { mapLoaded, type Loaded } from '../../lib/loaded';
 import type { OwnerAccess } from '../../lib/owner-access';
+import { fetchPendingDrawouts } from '../../lib/drawouts';
 import { fetchBreakdown, fetchCreditSummary, fetchOrders, fetchPulse, fetchStockCounts, fetchSupplierBills, fetchSupplies } from '../../lib/owner-api';
 import { dayStory, hourWords } from '../../lib/day-story';
 import { fetchRecentSales, fetchSalesByHour, isoDaysAgo } from '../../lib/sales-intelligence';
@@ -14,7 +15,7 @@ import type { Breakdown } from '../../lib/payments';
 import { dayBefore, dayWords, type Pulse } from '../../lib/pulse';
 import { nairobiDay, owedBySupplier, suppliedOn, SUPPLIES_LIMIT, type Supply } from '../../lib/supplies';
 import type { TileView } from '../../lib/today';
-import { breakdownLines, creditView, ordersView, plural, shiftsView, stockView, suppliersOwedView, suppliersView, takingsView } from '../../lib/today';
+import { breakdownLines, creditView, drawoutsView, ordersView, plural, shiftsView, stockView, suppliersOwedView, suppliersView, takingsView } from '../../lib/today';
 import { useLoaded } from '../../lib/use-loaded';
 import { GUTTER, MART, SPACE, tint } from '../../theme/mart';
 import { Appear, MartText } from '../../theme/mart-ui';
@@ -40,6 +41,10 @@ type Props = {
   onReceive: () => void;
   /** Opens one supplier's unpaid deliveries, where a payment can be written down. */
   onOpenSupplier: (supplier: { supplierId: string; name: string }) => void;
+  /** Opens the branch's shifts. Absent when the shop runs without shifts or the person may not read them. */
+  onOpenShifts?: () => void;
+  /** Opens the drawouts waiting for an OK. Absent when the person may not approve them. */
+  onOpenDrawouts?: () => void;
 };
 
 /**
@@ -47,7 +52,7 @@ type Props = {
  * buying and what customers owe. Every figure is read on its own, so one that cannot be had never hides the others,
  * and a role that may not see a figure is told so on that figure alone.
  */
-export function TodayScreen({ api, shopName, personName, branchId, shiftsDisabled, access, onOpenTab, onReceive, onOpenSupplier }: Props) {
+export function TodayScreen({ api, shopName, personName, branchId, shiftsDisabled, access, onOpenTab, onReceive, onOpenSupplier, onOpenShifts, onOpenDrawouts }: Props) {
   const [pulling, setPulling] = useState(false);
 
   const pulse = useLoaded<{ today: Pulse; yesterday: Pulse | null; breakdown: Breakdown | null }>(
@@ -77,6 +82,7 @@ export function TodayScreen({ api, shopName, personName, branchId, shiftsDisable
     access.takings
   );
   const orders = useLoaded(() => fetchOrders(api), REFRESH_MS, access.orders);
+  const drawouts = useLoaded(() => fetchPendingDrawouts(api), REFRESH_MS, access.approveDrawouts);
   const stock = useLoaded(() => fetchStockCounts(api, branchId), REFRESH_MS, access.stock);
   const credit = useLoaded(() => fetchCreditSummary(api), REFRESH_MS, access.credit);
   // The pending-invoice count is only the tile's source for a role that cannot read deliveries. One that can gets the
@@ -110,7 +116,7 @@ export function TodayScreen({ api, shopName, personName, branchId, shiftsDisable
   const pull = async () => {
     setPulling(true);
     try {
-      await Promise.all([pulse.reload(), orders.reload(), stock.reload(), credit.reload(), bills.reload(), supplies.reload(), recent.reload()]);
+      await Promise.all([pulse.reload(), orders.reload(), drawouts.reload(), stock.reload(), credit.reload(), bills.reload(), supplies.reload(), recent.reload()]);
     } finally {
       setPulling(false);
     }
@@ -137,7 +143,7 @@ export function TodayScreen({ api, shopName, personName, branchId, shiftsDisable
   );
 
   const day = pulse.loaded.state === 'ok' ? dayWords(pulse.loaded.value.today.date) : '';
-  const anything = access.takings || access.orders || access.stock || access.credit || access.supplies;
+  const anything = access.takings || access.orders || access.stock || access.credit || access.supplies || access.approveDrawouts;
   // "Today" is the shop's own day: the one the server's takings are for when that is known, Nairobi's otherwise.
   const today = pulse.loaded.state === 'ok' ? pulse.loaded.value.today.date : nairobiDay(Date.now());
   const supplied = supplies.loaded.state === 'ok' ? suppliedOn(supplies.loaded.value, today) : null;
@@ -147,7 +153,20 @@ export function TodayScreen({ api, shopName, personName, branchId, shiftsDisable
   // The supporting figures, as one list to read down: only the ones this person's role may see.
   const figures: { label: string; state: Loaded<TileView>; onPress?: () => void; onRetry: () => void }[] = [];
   if (access.takings && !shiftsDisabled) {
-    figures.push({ label: 'Open tills', state: mapLoaded(pulse.loaded, (p) => shiftsView(p.today)), onRetry: () => void pulse.reload() });
+    figures.push({
+      label: 'Open tills',
+      state: mapLoaded(pulse.loaded, (p) => shiftsView(p.today)),
+      ...(onOpenShifts ? { onPress: onOpenShifts } : {}),
+      onRetry: () => void pulse.reload(),
+    });
+  }
+  if (access.approveDrawouts) {
+    figures.push({
+      label: 'Drawouts to approve',
+      state: mapLoaded(drawouts.loaded, (list) => drawoutsView(list, Date.now())),
+      ...(onOpenDrawouts ? { onPress: onOpenDrawouts } : {}),
+      onRetry: () => void drawouts.reload(),
+    });
   }
   if (access.orders) {
     figures.push({ label: 'Web orders', state: mapLoaded(orders.loaded, ordersView), onPress: () => onOpenTab('Orders'), onRetry: () => void orders.reload() });

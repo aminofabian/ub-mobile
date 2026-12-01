@@ -37,4 +37,10 @@ export type OwnerStackParamList = {
   Look: undefined;
   /** The shops under this business. */
   Branches: undefined;
+  /** The branch's shifts: open tills now and recently closed ones. Looking only. */
+  Shifts: undefined;
+  /** Drawouts a cashier asked for, waiting for the owner's OK. Reached from Today, Shifts, More and the push. */
+  Drawouts: undefined;
+  /** One shift. The name and till are what the list said, shown while the shift is read. */
+  Shift: { shiftId: string; cashierName: string; tillLabel: string | null };
 };

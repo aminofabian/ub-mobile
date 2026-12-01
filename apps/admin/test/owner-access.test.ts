@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moreSections, ownerAccess, visibleTabs, type OwnerAccess } from '../src/lib/owner-access';
 
-const NOTHING: OwnerAccess = { takings: false, orders: false, stock: false, editProducts: false, writeStock: false, credit: false, recordPayments: false, receive: false, supplies: false, paySuppliers: false, look: false, sell: false, invoices: false };
+const NOTHING: OwnerAccess = { takings: false, orders: false, stock: false, editProducts: false, writeStock: false, credit: false, recordPayments: false, receive: false, supplies: false, paySuppliers: false, look: false, sell: false, invoices: false, shifts: false, approveDrawouts: false };
 const user = (permissions: string[], roleKey: string | null = null) => ({ roleKey, permissions });
 
 test('a person with no permissions is offered nothing', () => {
@@ -22,6 +22,8 @@ test('each permission opens exactly the part it is for', () => {
   assert.deepEqual(ownerAccess(user(['credits.customers.read'])), { ...NOTHING, credit: true });
   assert.deepEqual(ownerAccess(user(['credits.claims.review'])), { ...NOTHING, recordPayments: true });
   assert.deepEqual(ownerAccess(user(['purchasing.path_a.read', 'purchasing.path_a.write'])), { ...NOTHING, receive: true });
+  assert.deepEqual(ownerAccess(user(['shifts.read'])), { ...NOTHING, shifts: true });
+  assert.deepEqual(ownerAccess(user(['shifts.drawouts.approve'])), { ...NOTHING, approveDrawouts: true });
 });
 
 test('a permission that only sounds alike opens nothing', () => {

@@ -33,6 +33,10 @@ type Props = {
   onOpenTill?: () => void;
   /** Opens the shop's look: name, logo and colours. Absent for someone who may not change the shop's settings. */
   onOpenLook?: () => void;
+  /** Opens the branch's shifts, to look at. Absent when the shop runs without shifts or the person may not read them. */
+  onOpenShifts?: () => void;
+  /** Opens the drawouts waiting for an OK. Absent when the person may not approve them. */
+  onOpenDrawouts?: () => void;
   onOpenSettings: () => void;
   /** Ends the session. Resolves true once it has ended, false when the person chose to stay signed in. */
   onSignOut: () => Promise<boolean>;
@@ -61,6 +65,8 @@ export function OwnerMoreScreen({
   onOpenCounter,
   onOpenTill,
   onOpenLook,
+  onOpenShifts,
+  onOpenDrawouts,
   onOpenSettings,
   onSignOut,
 }: Props) {
@@ -152,6 +158,12 @@ export function OwnerMoreScreen({
         ) : null}
         {onOpenOrderPad ? (
           <Row compact icon="clipboard-outline" title="Order pad" subtitle="What staff say has run out, to tick off as you order" onPress={onOpenOrderPad} />
+        ) : null}
+        {onOpenShifts ? (
+          <Row compact icon="time-outline" title="Shifts" subtitle="Who has a till open, and how closed drawers counted" onPress={onOpenShifts} />
+        ) : null}
+        {onOpenDrawouts ? (
+          <Row compact icon="cash-outline" title="Drawouts to approve" subtitle="Cash taken out of a till, waiting for your OK" onPress={onOpenDrawouts} />
         ) : null}
         {onOpenTill ? (
           <Row compact icon="pricetag-outline" title="Till" subtitle="The full till: shifts, receipts, held baskets and the printer" onPress={onOpenTill} />

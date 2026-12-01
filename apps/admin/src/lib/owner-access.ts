@@ -43,6 +43,16 @@ export type OwnerAccess = {
   sell: boolean;
   /** The counter invoices, and what is owed on them (`grocery.invoices.read`). */
   invoices: boolean;
+  /**
+   * The branch's shifts: who has a till open, the float, and how closed shifts counted out (`shifts.read`). Looking
+   * only; opening, closing and counting a drawer stay in the till.
+   */
+  shifts: boolean;
+  /**
+   * Approving or rejecting a drawout a cashier asked for (`shifts.drawouts.approve`). Not tied to shifts being on: a shop
+   * without shifts still has drawouts, on the till's hidden shift.
+   */
+  approveDrawouts: boolean;
 };
 
 function has(user: AccessUser, permission: string): boolean {
@@ -67,6 +77,8 @@ export function ownerAccess(person: AccessUser): OwnerAccess {
     look: has(user, 'business.manage_settings'),
     sell: has(user, 'sales.sell'),
     invoices: has(user, 'grocery.invoices.read'),
+    shifts: has(user, 'shifts.read'),
+    approveDrawouts: has(user, 'shifts.drawouts.approve'),
   };
 }
 
@@ -76,7 +88,7 @@ export type OwnerTab = 'Sell' | 'Today' | 'Orders' | 'Stock' | 'More';
  * Screens that used to be tabs. Keeping them off the bar is what makes a five-slot bar possible: at seven, the labels
  * were set at 10.5pt with Dynamic Type switched off, and "Invoices" still clipped. They are opened from More now.
  */
-export type OwnerSection = 'Invoices' | 'Credit';
+export type OwnerSection = 'Invoices' | 'Credit' | 'Drawouts';
 
 /** Anywhere the owner screens can send a person: a tab, or a screen reached from More. */
 export type OwnerPlace = OwnerTab | OwnerSection;
@@ -99,5 +111,6 @@ export function moreSections(access: OwnerAccess): OwnerSection[] {
   const sections: OwnerSection[] = [];
   if (access.invoices) sections.push('Invoices');
   if (access.credit) sections.push('Credit');
+  if (access.approveDrawouts) sections.push('Drawouts');
   return sections;
 }

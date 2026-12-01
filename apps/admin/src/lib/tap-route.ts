@@ -15,5 +15,7 @@ export function tapTab(data: unknown): OwnerPlace {
   if (kind.startsWith('credit') || kind === 'tab' || kind === 'tabs' || kind.startsWith('tab_')) return 'Credit';
   // The counter's invoices are grocery invoices; a notice about one opens the invoice list, not Today.
   if (kind.startsWith('invoice') || kind.startsWith('grocery.invoice')) return 'Invoices';
+  // A drawout waiting for the owner's OK opens the list where it can be given. One already recorded has nothing to decide.
+  if (kind.startsWith('drawout.approval')) return 'Drawouts';
   return 'Today';
 }

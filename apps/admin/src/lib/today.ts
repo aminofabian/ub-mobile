@@ -1,4 +1,5 @@
 import type { CreditSummary } from './credit';
+import { timeLeftWords, type PendingDrawout } from './drawouts';
 import { kesOrDash } from './owner-money';
 import { awaitingCount, type OwnerOrder } from './orders';
 import type { Breakdown } from './payments';
@@ -68,6 +69,18 @@ export function shiftsView(pulse: Pulse): TileView {
   if (open === null) return { value: '—', note: null, tone: 'quiet' };
   if (open === 0) return { value: '0', note: 'No till is open', tone: 'quiet' };
   return { value: String(open), note: open === 1 ? 'Till is open' : 'Tills are open', tone: 'ok' };
+}
+
+/**
+ * Drawouts a cashier asked for, waiting for the owner's OK. Each runs out after half an hour, so the line under the
+ * count says how long the most pressing one has left.
+ */
+export function drawoutsView(pending: readonly Pick<PendingDrawout, 'expiresAt'>[], now: number): TileView {
+  if (pending.length === 0) return { value: '0', note: 'Nothing waiting for you', tone: 'quiet' };
+  const soonest = pending.reduce<number | null>((min, d) => (d.expiresAt === null ? min : min === null ? d.expiresAt : Math.min(min, d.expiresAt)), null);
+  const left = timeLeftWords(soonest, now);
+  const waiting = 'Waiting for your OK';
+  return { value: String(pending.length), note: left && !left.over ? `${waiting} · ${left.words.toLowerCase()}` : waiting, tone: 'ask' };
 }
 
 /** Web orders that are paid and waiting for the owner to confirm them. */
