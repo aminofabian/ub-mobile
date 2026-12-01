@@ -8,7 +8,9 @@ import type { ApiClient } from '@kiosk/core';
 import { martTabOptions, type IconSpec } from '@kiosk/nav';
 import { OrderPadScreen, OrdersScreen, padAccess, ReceiveOrderScreen, ReceiveScreen } from '@kiosk/orders';
 import { createRealtimeClient } from '@kiosk/realtime';
-import { SetStockScreen, type StaffSession } from '@kiosk/staff';
+import { SetStockScreen, WorkTallyNotes, type StaffSession } from '@kiosk/staff';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { feel } from '@kiosk/cashier/src/lib/feel';
 import { API_BASE_URL } from '../lib/config';
 import { emitLiveRefresh, type LiveTopic } from '../lib/live-refresh';
 import { moreSections, ownerAccess, visibleTabs, type OwnerAccess, type OwnerPlace, type OwnerTab } from '../lib/owner-access';
@@ -109,6 +111,8 @@ type Go = {
 
 type Shop = {
   api: ApiClient;
+  /** The shop's id, for today's tally on this phone. */
+  tenantId: string;
   name: string;
   host: string;
   branchId: string;
@@ -141,6 +145,7 @@ export function OwnerNavigator({
   const tabs = useMemo(() => visibleTabs(access), [access]);
   const pad = useMemo(() => padAccess(user.permissions), [user.permissions]);
   const navigationRef = useMemo(() => createNavigationContainerRef<OwnerStackParamList>(), []);
+  const insets = useSafeAreaInsets();
   const [ready, setReady] = useState(false);
 
   useEffect(showAlertsWhileOpen, []);
@@ -175,8 +180,8 @@ export function OwnerNavigator({
   }, [api]);
 
   const shop = useMemo<Shop>(
-    () => ({ api, name: tenant.displayName, host: tenant.host, branchId, branchName, shiftsDisabled }),
-    [api, tenant.displayName, tenant.host, branchId, branchName, shiftsDisabled]
+    () => ({ api, tenantId: tenant.businessId, name: tenant.displayName, host: tenant.host, branchId, branchName, shiftsDisabled }),
+    [api, tenant.businessId, tenant.displayName, tenant.host, branchId, branchName, shiftsDisabled]
   );
 
   const sections = useMemo(() => moreSections(access), [access]);
@@ -359,6 +364,15 @@ export function OwnerNavigator({
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
+    {/* Today's milestones from the Sell tab. The Paid moment already marks every sale, so only milestones get a note. */}
+    <WorkTallyNotes
+      desk="till"
+      tenantId={tenant.businessId}
+      branchId={branchId}
+      topInset={insets.top}
+      milestonesOnly
+      onMilestone={feel.success}
+    />
     </ConfirmProvider>
   );
 }
@@ -413,7 +427,7 @@ function MainTabs({
   onOpenTill?: () => void;
   open: Opener;
 }) {
-  const { api, name, host, branchId, branchName, shiftsDisabled } = shop;
+  const { api, tenantId, name, host, branchId, branchName, shiftsDisabled } = shop;
   return (
     <Tab.Navigator
       // Sales still waiting on this phone are said above the tabs, on every one of them, for as long as they wait.
@@ -442,6 +456,7 @@ function MainTabs({
           {() => (
             <SellScreen
               api={api}
+              tenantId={tenantId}
               shopName={name}
               branchId={branchId}
               canCredit={access.credit}

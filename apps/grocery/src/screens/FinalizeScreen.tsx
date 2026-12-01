@@ -18,6 +18,8 @@ import {
   tint,
   zoneFor,
   useKept,
+  recordWork,
+  takeBasketDuration,
 } from '@kiosk/staff';
 import { Banner, Button, Text, brandSheet } from '@kiosk/ui';
 import { basketProblemWords, basketTotalCents, claimBasket, clearBasket, lineTotalCents, removeLine, setQuantity, type BasketLine } from '../lib/basket';
@@ -199,12 +201,21 @@ export function FinalizeScreen({ navigation }: Props) {
         return;
       }
       basketKeeper.update((kept) => (kept && kept.savedAt === current.savedAt ? clearBasket(kept, Date.now()) : kept));
+      // Today's tally at this counter: the invoice is kept on the phone to send, so it counts now, signal or not.
+      void recordWork({
+        desk: 'clerk',
+        tenantId,
+        branchId,
+        key: started.entry.id,
+        amountCents: basketTotalCents(current),
+        durationMs: takeBasketDuration('clerk'),
+      });
       void flush();
       navigation.navigate('Builder');
     } finally {
       setBusy(false);
     }
-  }, [busy, ready, basketKeeper, forwardKeeper, owner, empty, flush, navigation]);
+  }, [busy, ready, basketKeeper, forwardKeeper, owner, empty, flush, navigation, tenantId, branchId]);
 
   if (basketKept.failed || forwardKept.failed) {
     return (

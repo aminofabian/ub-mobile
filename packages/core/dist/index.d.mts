@@ -1091,7 +1091,7 @@ declare function redeemPairing(code: string, deviceKey: string, baseURL: string,
 /** Kept in SecureStore. */
 declare const SECURE_FIELDS: readonly ["accessToken", "refreshToken", "tillDeviceId", "deviceSecret"];
 /** Kept in AsyncStorage. */
-declare const PLAIN_FIELDS: readonly ["profile", "tabPhone", "airtimeRecipient", "airtimePayer", "knownStaff", "tillSeen", "heldBaskets", "catalog", "shopFlags", "tillLog", "savedPrinter", "topSellers", "shiftPulse", "firstRun", "groceryDrafts", "groceryBasket", "groceryForwards", "spoils", "stockTake", "stockScope"];
+declare const PLAIN_FIELDS: readonly ["profile", "tabPhone", "airtimeRecipient", "airtimePayer", "knownStaff", "tillSeen", "heldBaskets", "catalog", "shopFlags", "tillLog", "savedPrinter", "topSellers", "shiftPulse", "firstRun", "workTally", "groceryDrafts", "groceryBasket", "groceryForwards", "spoils", "stockTake", "stockScope"];
 type SecureField = (typeof SECURE_FIELDS)[number];
 type PlainField = (typeof PLAIN_FIELDS)[number];
 declare function isProvisionalId(id: string): boolean;

@@ -34,4 +34,6 @@ export * from './screens/SpoilsScreen';
 export { StaffShell, type StaffSession, type StaffShellProps } from './screens/StaffShell';
 export type { PairScannerProps, PairScannerRenderer } from './screens/PairScreen';
 export * from './lib/money-parts';
+export * from './lib/work-tally';
+export * from './components/WorkTally';
 export * from './lib/welcome';

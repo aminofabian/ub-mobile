@@ -33,6 +33,9 @@ import {
   onFill,
   tint,
   zoneFor,
+  WorkTallyChip,
+  clearBasketStarted,
+  markBasketStarted,
 } from '@kiosk/staff';
 import { Banner, Button, Text, brandSheet } from '@kiosk/ui';
 import { addItem, basketProblemWords, basketTotalCents, claimBasket, emptyBasket, removeLine, setQuantity } from '../lib/basket';
@@ -259,6 +262,11 @@ function SellCounter({ navigation }: Props) {
 
   const owner = useMemo(() => ({ ownerId: userId, branchId }), [userId, branchId]);
   const basket = useMemo(() => claimBasket(basketKept.value, owner, now), [basketKept.value, owner, now]);
+  // When this invoice got its first product, for "built in 0:51" on today's tally once it is sent forward.
+  useEffect(() => {
+    if (basket.lines.length > 0) markBasketStarted('clerk');
+    else clearBasketStarted('clerk');
+  }, [basket.lines.length]);
 
   const totalCents = basketTotalCents(basket);
   const pulse = useRef(new Animated.Value(1)).current;
@@ -439,6 +447,7 @@ function SellCounter({ navigation }: Props) {
             <MartText variant="title" numberOfLines={1} style={styles.headTitle}>
               {branchName ?? 'Your counter'}
             </MartText>
+            <WorkTallyChip desk="clerk" tenantId={tenantId} branchId={branchId} />
           </View>
         </View>
 

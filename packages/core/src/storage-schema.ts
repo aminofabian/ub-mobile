@@ -146,6 +146,7 @@ async function readLegacy(store: KeyValueStore): Promise<LegacyData> {
     topSellers: null,
     shiftPulse: null,
     firstRun: null,
+    workTally: null,
     groceryDrafts: null,
     groceryBasket: null,
     groceryForwards: null,

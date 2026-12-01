@@ -3,7 +3,7 @@ import { Alert, Animated, Platform, ScrollView, Share, StyleSheet, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { GUTTER, MART, MOTION, PressableScale, RADIUS, SPACE, SHADOW, onFill, tint, MartText } from '@kiosk/staff';
+import { GUTTER, MART, MOTION, PressableScale, RADIUS, SPACE, SHADOW, onFill, tint, MartText, unrecordWork } from '@kiosk/staff';
 import type { ApiClient } from '@kiosk/core';
 import { CARD_SURFACE, CashierButton, EmptyOrErrorState, TABULAR_NUMS } from '../components/CashierPrimitives';
 import { MilestonePill } from '../components/Recognition';
@@ -139,7 +139,11 @@ export function ReceiptScreen({ navigation, route, shopName, tenantId, branchId,
           onPress: () => {
             setVoiding(true);
             voidSale(api, saleId)
-              .then(() => setVoided(true))
+              .then(() => {
+                setVoided(true);
+                // A voided sale comes back off today's tally on this phone.
+                void unrecordWork({ desk: 'till', tenantId, branchId, refId: saleId });
+              })
               .catch((e) =>
                 Alert.alert('Could not void', e instanceof Error ? e.message : 'Try again, or ask an owner.')
               )

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { ApiClient, SetupContext, TenantContext } from '@kiosk/core';
 import { BarcodeScanner } from '@kiosk/barcode';
-import { MART, FONT, WEIGHT } from '@kiosk/staff';
+import { MART, FONT, WEIGHT, WorkTallyNotes } from '@kiosk/staff';
 import { feel } from '../lib/feel';
 import { SuppliesScreen } from '../screens/SuppliesScreen';
 import { SupplyEntryScreen } from '../screens/SupplyEntryScreen';
@@ -242,8 +242,10 @@ export function AppNavigator({
   const offline = useReach((state) => state.offline);
   const { total: unsentTotal } = useUnsentSales();
   const showHeaderStatus = offline || unsentTotal > 0;
+  const insets = useSafeAreaInsets();
 
   return (
+    <>
     <NavigationContainer>
       <Stack.Navigator
         screenOptions={{
@@ -288,7 +290,7 @@ export function AppNavigator({
           {(props) => <ServicesScreen {...props} api={api} tenantId={tenant.businessId} />}
         </Stack.Screen>
         <Stack.Screen name="Payment" options={{ title: 'Payment', headerLargeTitle: false }}>
-          {(props) => <PaymentScreen {...props} api={api} branchId={branchId} setupContext={setupContext} person={person} />}
+          {(props) => <PaymentScreen {...props} api={api} branchId={branchId} setupContext={setupContext} person={person} tenantId={tenant.businessId} />}
         </Stack.Screen>
         {/* The money moment: Payment fades into the receipt rather than sliding it away. */}
         <Stack.Screen
@@ -343,5 +345,15 @@ export function AppNavigator({
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
+    {/* Today's milestones on this phone. The receipt already marks every sale, so only milestones get a note. */}
+    <WorkTallyNotes
+      desk="till"
+      tenantId={tenant.businessId}
+      branchId={branchId}
+      topInset={insets.top}
+      milestonesOnly
+      onMilestone={feel.success}
+    />
+    </>
   );
 }

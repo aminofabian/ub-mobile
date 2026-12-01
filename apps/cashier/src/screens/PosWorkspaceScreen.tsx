@@ -39,7 +39,7 @@ import { useCatalogCopy } from '../hooks/useCatalogCopy';
 import { cannotAdd, cartCents, handPriced, lineThousandths, weighedItemOf, type CartItem, type CartLine } from '../lib/cart';
 import { catalogCopyFor } from '../lib/catalog-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { FONT, MART, PressableScale, RADIUS, SPACE, onFill, tint, MartText, WEIGHT } from '@kiosk/staff';
+import { FONT, MART, PressableScale, RADIUS, SPACE, onFill, tint, MartText, WEIGHT, WorkTallyChip, clearBasketStarted, markBasketStarted } from '@kiosk/staff';
 import { fromPhoneWords, NO_PRICE_LIST_WORDS, priceListLine } from '../lib/catalog-words';
 import { findItems, NoPriceList, reloadAfterReconnect, type Want } from '../lib/find-items';
 import { readStoredFlags } from '../lib/flags-keeper';
@@ -132,6 +132,12 @@ export function PosWorkspaceScreen({ navigation, route, api, branchId, tenantId,
     recallHold,
     discardHold,
   } = usePosStore();
+
+  // When this basket got its first product, for "served in 0:42" on today's tally once it is paid.
+  useEffect(() => {
+    if (cart.length > 0) markBasketStarted('till');
+    else clearBasketStarted('till');
+  }, [cart.length]);
 
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -948,6 +954,8 @@ export function PosWorkspaceScreen({ navigation, route, api, branchId, tenantId,
         removeClippedSubviews
         ListHeaderComponent={
           items.length > 0 ? (
+            <View>
+            <WorkTallyChip desk="till" tenantId={tenantId} branchId={branchId} style={styles.tally} />
             <View style={styles.gridHeader}>
               <MartText variant="title">
                 {search.trim() ? 'Results' : quick ? 'Quick shelf' : categoryId ? 'In this aisle' : 'Best sellers'}
@@ -980,6 +988,7 @@ export function PosWorkspaceScreen({ navigation, route, api, branchId, tenantId,
                   })}
                 </View>
               )}
+            </View>
             </View>
           ) : null
         }
@@ -1135,6 +1144,7 @@ const styles = brandSheet(() => StyleSheet.create({
     backgroundColor: MART.paper,
   },
   gridRow: { gap: SPACE.sm, marginBottom: SPACE.sm },
+  tally: { marginTop: SPACE.xs, marginBottom: SPACE.xs },
   segmented: {
     flexDirection: 'row',
     alignItems: 'center',

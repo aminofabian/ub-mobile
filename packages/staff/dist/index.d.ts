@@ -947,6 +947,145 @@ declare function moneyPartsFromText(text: string): MoneyParts | null;
 declare function moneyWords(parts: MoneyParts): string;
 
 /**
+ * Today's tally at one desk on this phone: sales rung up at the till (or the owner's Sell screen), invoices sent
+ * forward at the grocery counter. Kept on the phone for the shop, by desk, branch and the Nairobi calendar day, so it
+ * works with no signal and with shifts switched off. It is a scoreboard for the person working, not a report: the
+ * shift close and the reports stay the record. The web till and counter keep the same tally with the same rules.
+ *
+ * Each finished thing may earn one "moment" (a round count, money passing a round figure, the biggest or the quickest
+ * of the day), which the phone shows for a few seconds. Each is counted once by its key (an idempotency key, an
+ * invoice id), so a retry cannot count twice, and an undo takes it back out.
+ */
+type WorkDesk = 'till' | 'clerk';
+type WorkTally = {
+    day: string;
+    count: number;
+    /** Money, in cents. */
+    amountCents: number;
+    biggestCents: number;
+    quickestMs: number | null;
+    /** Remembered events: key, optional record id (a sale id for a void), amount. */
+    events: {
+        key: string;
+        refId?: string | null;
+        amountCents: number;
+    }[];
+};
+type WorkMoment = {
+    kind: 'count';
+    count: number;
+} | {
+    kind: 'amount';
+    cents: number;
+} | {
+    kind: 'biggest';
+    cents: number;
+} | {
+    kind: 'quickest';
+    ms: number;
+};
+type WorkTallyEvent = {
+    desk: WorkDesk;
+    tenantId: string;
+    branchId: string;
+    tally: WorkTally;
+    /** Set for an event just recorded; absent for an undo or a refresh. */
+    event?: {
+        number: number;
+        amountCents: number;
+        durationMs: number | null;
+        /** What it was: an invoice code. Shown, never stored. */
+        label: string | null;
+        moment: WorkMoment | null;
+    };
+};
+/** YYYY-MM-DD in Africa/Nairobi. Nairobi is UTC+3 all year, so this needs no time-zone data on the phone. */
+declare function nairobiDay(at?: Date): string;
+declare function emptyTally(day: string): WorkTally;
+/** Which moment, if any, an event earns. One per event, in this order. */
+declare function momentFor(before: WorkTally, after: WorkTally, amountCents: number, durationMs: number | null): WorkMoment | null;
+/** A tally for today, read back from what was kept; anything from another day or unreadable starts at zero. */
+declare function tallyForToday(saved: unknown, now?: Date): WorkTally;
+/** Adds one finished thing. Null when its key was already counted. Pure, for tests. */
+declare function addToTally(before: WorkTally, input: {
+    key: string;
+    refId?: string | null;
+    amountCents?: number;
+    durationMs?: number | null;
+}): {
+    after: WorkTally;
+    moment: WorkMoment | null;
+    durationMs: number | null;
+    amountCents: number;
+} | null;
+/** Takes one back out by key or record id. Null when it is not in today's tally. Pure, for tests. */
+declare function removeFromTally(before: WorkTally, match: {
+    key?: string | null;
+    refId?: string | null;
+}): WorkTally | null;
+/** Hears every recorded event and undo, on any desk. Returns the way to stop. */
+declare function onWorkTally(listener: (event: WorkTallyEvent) => void): () => void;
+declare function readWorkTally(desk: WorkDesk, tenantId: string, branchId: string, now?: Date): Promise<WorkTally>;
+/**
+ * Counts a finished sale or invoice. Never throws and never waits on anything but the phone's own storage: it is
+ * called after the work is done, and a scoreboard must not hold up the next customer.
+ */
+declare function recordWork(input: {
+    desk: WorkDesk;
+    tenantId: string;
+    branchId: string;
+    key: string;
+    refId?: string | null;
+    amountCents?: number;
+    durationMs?: number | null;
+    label?: string | null;
+    now?: Date;
+}): Promise<WorkTallyEvent | null>;
+/** Takes a voided sale back off today's tally, when this phone counted it today. */
+declare function unrecordWork(input: {
+    desk: WorkDesk;
+    tenantId: string;
+    branchId: string;
+    key?: string | null;
+    refId?: string | null;
+    now?: Date;
+}): Promise<WorkTally | null>;
+/** "0:42", "1:05", "12:30". */
+declare function formatDuration(ms: number): string;
+/** "10th", "21st", "52nd", "113th". */
+declare function ordinal(n: number): string;
+declare function markBasketStarted(desk: WorkDesk, basketId?: string, at?: number): void;
+declare function clearBasketStarted(desk: WorkDesk, basketId?: string): void;
+/** How long since the basket started, and forget it. Null when it was never marked. */
+declare function takeBasketDuration(desk: WorkDesk, basketId?: string, now?: number): number | null;
+
+/**
+ * Today at this desk, for a screen's header: "9 sales today · KES 8,340.00". The count pops when it changes.
+ * Counted on this phone; the reports stay the record.
+ */
+declare function WorkTallyChip({ desk, tenantId, branchId, style, }: {
+    desk: WorkDesk;
+    tenantId: string | null | undefined;
+    branchId: string | null | undefined;
+    style?: StyleProp<ViewStyle>;
+}): react_jsx_runtime.JSX.Element | null;
+/**
+ * Shows a short note at the top of the screen after each sale or invoice: its number and how quickly it was done, or a
+ * milestone when it earned one. Mount once near the root of an app. It never takes a touch, says the note aloud for
+ * screen readers, and only fades when the phone asks for less motion. `onMilestone` is the app's own tick (haptics).
+ */
+declare function WorkTallyNotes({ desk, tenantId, branchId, topInset, milestonesOnly, onMilestone, }: {
+    desk: WorkDesk;
+    tenantId: string | null | undefined;
+    branchId: string | null | undefined;
+    /** The safe-area top inset, so the note clears the notch. */
+    topInset?: number;
+    /** The screen already confirms each one: only milestones get a note. */
+    milestonesOnly?: boolean;
+    onMilestone?: () => void;
+}): react_jsx_runtime.JSX.Element | null;
+
+/**
  * The words that greet someone coming back: the time of day, and their first name when the phone knows it.
  *
  * The name comes from the people who have signed in on this phone at this shop, never from a guess. On a phone that
@@ -970,4 +1109,4 @@ declare const DM_SANS: {
     DMSans_700Bold: any;
 };
 
-export { BRAND, BranchSelectScreen, CardGloss, DM_SANS, ELEVATION, FONT, type Flight, FlyToCart, GUTTER, Gloss, HAIRLINE, HISTORY_LIMIT, HeroMetric, type ItemFilter, ItemPicker, type ItemSearch, type ItemSearchFailure, JAKARTA, type Kept, type KeptSource, MART, MOTION, MartButton, type MartPalette, MartText, MiniTile, Money, type MoneyParts, ON_BRAND, type OnFill, type PairScannerProps, type PairScannerRenderer, PinLoginScreen, PressableScale, RADIUS, SETTLE, SHADOW, SPACE, SPRING, type ScannerRenderer, Screen, SectionHead, SetStockScreen, Sheet, ShelfTile, type ShelfTileItem, Sparkline, SpoilsScreen, type StaffBootPhase, type StaffSession, StaffShell, type StaffShellProps, StatTile, TILE, TYPE, TenantEntryScreen, TicketCard, type TicketCardProps, TicketTag, type TicketTone, Tile, type UiTypeface, VerifiedBadge, WEIGHT, WeightSheet, WhiteLabelErrorScreen, ZONE, confirmLeavingUnsent, confirmSignOut, confirmSigningOutWithUnsent, describeUnsent, fetchAllocation, fetchFreshItem, fetchHistory, greet, greetName, greetingAt, leaveStore, martFromTenant, moneyParts, moneyPartsFromText, moneyWords, onFill, postBatchDecrease, postStockIncrease, postWastage, setUiFace, setUiTypeface, staffBrandFor, tint, useAuthStore, useFlushLoop, useItemSearch, useKept, useStaffAuthNavigation, useStaffBoot, welcomeBack, zoneFor };
+export { BRAND, BranchSelectScreen, CardGloss, DM_SANS, ELEVATION, FONT, type Flight, FlyToCart, GUTTER, Gloss, HAIRLINE, HISTORY_LIMIT, HeroMetric, type ItemFilter, ItemPicker, type ItemSearch, type ItemSearchFailure, JAKARTA, type Kept, type KeptSource, MART, MOTION, MartButton, type MartPalette, MartText, MiniTile, Money, type MoneyParts, ON_BRAND, type OnFill, type PairScannerProps, type PairScannerRenderer, PinLoginScreen, PressableScale, RADIUS, SETTLE, SHADOW, SPACE, SPRING, type ScannerRenderer, Screen, SectionHead, SetStockScreen, Sheet, ShelfTile, type ShelfTileItem, Sparkline, SpoilsScreen, type StaffBootPhase, type StaffSession, StaffShell, type StaffShellProps, StatTile, TILE, TYPE, TenantEntryScreen, TicketCard, type TicketCardProps, TicketTag, type TicketTone, Tile, type UiTypeface, VerifiedBadge, WEIGHT, WeightSheet, WhiteLabelErrorScreen, type WorkDesk, type WorkMoment, type WorkTally, WorkTallyChip, type WorkTallyEvent, WorkTallyNotes, ZONE, addToTally, clearBasketStarted, confirmLeavingUnsent, confirmSignOut, confirmSigningOutWithUnsent, describeUnsent, emptyTally, fetchAllocation, fetchFreshItem, fetchHistory, formatDuration, greet, greetName, greetingAt, leaveStore, markBasketStarted, martFromTenant, momentFor, moneyParts, moneyPartsFromText, moneyWords, nairobiDay, onFill, onWorkTally, ordinal, postBatchDecrease, postStockIncrease, postWastage, readWorkTally, recordWork, removeFromTally, setUiFace, setUiTypeface, staffBrandFor, takeBasketDuration, tallyForToday, tint, unrecordWork, useAuthStore, useFlushLoop, useItemSearch, useKept, useStaffAuthNavigation, useStaffBoot, welcomeBack, zoneFor };

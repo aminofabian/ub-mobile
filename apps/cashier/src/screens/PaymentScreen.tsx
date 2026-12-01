@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, TextInput, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { FONT, MART, RADIUS, SHADOW, SPACE, tint, MartText } from '@kiosk/staff';
+import { FONT, MART, RADIUS, SHADOW, SPACE, tint, MartText, recordWork, takeBasketDuration } from '@kiosk/staff';
 import { CARD_SURFACE, CashierButton, CashierChip, CashierField, EmptyOrErrorState, TABULAR_NUMS } from '../components/CashierPrimitives';
 import { Landed } from '../components/Landed';
 import { OpenShiftSheet } from '../components/OpenShiftSheet';
@@ -55,6 +55,8 @@ type Props = NativeStackScreenProps<CashierStackParamList, 'Payment'> & {
   setupContext: SetupContext;
   /** Who is ringing the sale: written on it if it is saved for later, because the server will not know. */
   person: TillPerson;
+  /** The shop, for today's tally on this phone. */
+  tenantId: string;
 };
 
 /** Where the M-Pesa prompt has got to. */
@@ -82,7 +84,7 @@ const MODES: { mode: PayMode; title: string }[] = [
 /** A sale never waits longer than this to find out who the M-Pesa number belongs to. */
 const LINK_TIMEOUT_MS = 4_000;
 
-export function PaymentScreen({ navigation, api, branchId, setupContext, person }: Props) {
+export function PaymentScreen({ navigation, api, branchId, setupContext, person, tenantId }: Props) {
   const insets = useSafeAreaInsets();
   const { cart, phoneAsOf, flags, clearCart, setLastSale, replaceCart, updateQuantity, removeFromCart } = usePosStore();
   const total = useMemo(() => basketTotal(cart), [cart]);
@@ -343,10 +345,23 @@ export function PaymentScreen({ navigation, api, branchId, setupContext, person 
         if (mounted.current) go();
       };
 
+      // Today's tally on this phone: a sale sent or kept to send later was sold here. It never holds the sale up.
+      const tally = (saleId: string | null) =>
+        void recordWork({
+          desk: 'till',
+          tenantId,
+          branchId,
+          key,
+          refId: saleId,
+          amountCents: now.total ?? 0,
+          durationMs: takeBasketDuration('till'),
+        });
+
       if (result.kind === 'sent') {
         finished.current = true;
         shiftedForThisSale.current = false;
         setLastSale(result.sale);
+        tally(result.sale.id ?? null);
         clearIfSame();
         const toReceipt = () =>
           steer(() => navigation.replace('Receipt', { changeCents: plan.changeCents, soldAt: body.clientSoldAt }));
@@ -364,6 +379,7 @@ export function PaymentScreen({ navigation, api, branchId, setupContext, person 
         // recorded as a second sale once the first one is sent.
         const notice = describeQueuedSale(result.error, setupContext, { typedCode: facts?.mpesaTyped === true });
         finished.current = true;
+        tally(null);
         clearIfSame();
         // A sale that got no answer in time tells the till the line may be down (the request itself may still finish).
         if (isNoAnswer(result.error)) reachSink.lost();

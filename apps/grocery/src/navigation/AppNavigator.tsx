@@ -6,7 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buildTillSlipEscPos, OrderPadScreen, OrdersScreen } from '@kiosk/orders';
-import { FONT, MART, SHADOW, SPACE, WEIGHT } from '@kiosk/staff';
+import { FONT, MART, SHADOW, SPACE, WEIGHT, WorkTallyNotes } from '@kiosk/staff';
 import { supplierItemTypeScope } from '@kiosk/core';
 import { useGrocerySession } from '../lib/session';
 import { usePrinter } from '../store/printer-store';
@@ -153,11 +153,18 @@ function StockJobsStack() {
  * send, and the stock behind them. The same shape, and the same bar, as the till — so moving between the two apps is
  * moving between rooms in one product, not learning a second one.
  */
+/** Today's tally notes at this counter: one after each invoice sent forward, a longer one for a milestone. */
+function CounterNotes({ topInset }: { topInset: number }) {
+  const { tenantId, branchId } = useGrocerySession();
+  return <WorkTallyNotes desk="clerk" tenantId={tenantId} branchId={branchId} topInset={topInset} />;
+}
+
 export function AppNavigator() {
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);
 
   return (
+    <>
     <NavigationContainer ref={rootNav}>
       <Tab.Navigator
         screenOptions={({ route }) => ({
@@ -204,5 +211,7 @@ export function AppNavigator() {
         <Tab.Screen name="StockTab" component={StockJobsStack} options={{ title: 'Stock' }} />
       </Tab.Navigator>
     </NavigationContainer>
+    <CounterNotes topInset={insets.top} />
+    </>
   );
 }

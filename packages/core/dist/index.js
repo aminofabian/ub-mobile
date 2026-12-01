@@ -486,6 +486,8 @@ var PLAIN_FIELDS = [
   "shiftPulse",
   /** Cashier: which people have already been shown the first-day tips at this shop, so nobody sees them twice. */
   "firstRun",
+  /** Staff apps: today's tally at each desk on this phone (sales at the till, invoices at the grocery counter), for the scoreboard and its notes. */
+  "workTally",
   /** Grocery: baskets parked at the counter, so several sales can be on the go at once (the web counter's drafts). */
   "groceryDrafts",
   /** Grocery: the sale being rung up at the counter, kept until it is sent forward or cleared (a day at most). */
@@ -845,6 +847,7 @@ async function readLegacy(store) {
     topSellers: null,
     shiftPulse: null,
     firstRun: null,
+    workTally: null,
     groceryDrafts: null,
     groceryBasket: null,
     groceryForwards: null,

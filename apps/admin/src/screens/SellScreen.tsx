@@ -22,7 +22,19 @@ import {
   type CategoryOption,
   type StockItem,
 } from '@kiosk/core';
-import { ItemPicker, MartText, Money, moneyParts, moneyWords, type ScannerRenderer } from '@kiosk/staff';
+import {
+  ItemPicker,
+  MartText,
+  Money,
+  WorkTallyChip,
+  clearBasketStarted,
+  markBasketStarted,
+  moneyParts,
+  moneyWords,
+  recordWork,
+  takeBasketDuration,
+  type ScannerRenderer,
+} from '@kiosk/staff';
 import { Sheet } from '../components/MotionSheet';
 import { FONT, MART, RADIUS, SHADOW, SPACE, WEIGHT, tint, onFill } from '../theme/mart';
 import { brandSheet } from '@kiosk/ui';
@@ -43,6 +55,7 @@ type Line = { item: StockItem; units: number; eachCents: number };
  */
 export function SellScreen({
   api,
+  tenantId,
   branchId,
   renderScanner,
   onSold,
@@ -50,6 +63,8 @@ export function SellScreen({
   canCredit = false,
 }: {
   api: ApiClient;
+  /** The shop, for today's tally on this phone. */
+  tenantId?: string;
   branchId: string;
   renderScanner?: ScannerRenderer;
   onSold?: (words: string) => void;
@@ -59,6 +74,11 @@ export function SellScreen({
   canCredit?: boolean;
 }) {
   const [lines, setLines] = useState<Line[]>([]);
+  // When this basket got its first product, for "served in 0:42" on today's tally.
+  useEffect(() => {
+    if (lines.length > 0) markBasketStarted('till', 'owner-sell');
+    else clearBasketStarted('till', 'owner-sell');
+  }, [lines.length]);
   const [paying, setPaying] = useState(false);
   const [method, setMethod] = useState<'cash' | 'mpesa_manual' | 'customer_credit'>('cash');
   const [received, setReceived] = useState('');
@@ -283,6 +303,15 @@ export function SellScreen({
     };
     try {
       await postSale(body, key);
+      // Today's tally on this phone, shared with the till: a sale is a sale wherever it was rung up here.
+      void recordWork({
+        desk: 'till',
+        tenantId: tenantId ?? '',
+        branchId,
+        key,
+        amountCents: totalCents,
+        durationMs: takeBasketDuration('till', 'owner-sell'),
+      });
       const sold = {
         lines: lines.map((line) => ({
           name: line.item.name,
@@ -308,11 +337,12 @@ export function SellScreen({
     } finally {
       setBusy(false);
     }
-  }, [busy, changeCents, code, lines, method, onSold, plan, postSale, received, receivedCents, totalCents, units]);
+  }, [busy, changeCents, code, lines, method, onSold, plan, postSale, received, receivedCents, totalCents, units, tenantId, branchId]);
 
   return (
     <View style={styles.fill}>
       <View style={styles.shelf}>
+        <WorkTallyChip desk="till" tenantId={tenantId} branchId={branchId} style={styles.tally} />
         <ItemPicker
           api={api}
           branchId={branchId}
@@ -661,6 +691,7 @@ const styles = brandSheet(() => StyleSheet.create({
   paperRule: { height: 1, backgroundColor: MART.border, marginVertical: 4 },
   fill: { flex: 1, backgroundColor: MART.paper },
   shelf: { flex: 1 },
+  tally: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, marginBottom: SPACE.xs },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
