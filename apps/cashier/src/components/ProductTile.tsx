@@ -7,7 +7,7 @@ import { itemWords } from '../lib/item-words';
 
 import { CARD_SURFACE, TABULAR_NUMS } from './CashierPrimitives';
 import { feel } from '../lib/feel';
-import { stockTap } from '../lib/stock-tap';
+import { outFace, stockTap } from '../lib/stock-tap';
 import { brandSheet } from '@kiosk/ui';
 
 type Props = {
@@ -17,8 +17,8 @@ type Props = {
   /** Sold by weight: the tile taps through to the weigh prompt rather than showing a unit stepper. */
   weighed: boolean;
   /**
-   * The shop allows an empty shelf to be sold from: one tap puts the product in, with no "sell anyway?" step. The
-   * tile still shows it is out, because the cashier should know what they are selling.
+   * The shop allows an empty shelf to be sold from: one tap puts the product in, with no "sell anyway?" step, and the
+   * tile is not dimmed. That it is out is said on the back of the card (on its face when the tile does not turn).
    */
   oneTapWhenOut?: boolean;
   /** How many tiles share a row on this screen — the tile takes its share and no more. */
@@ -130,6 +130,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
     return () => away.stop();
   }, [flip, inCart, turned, turn]);
   const back = flip && turned;
+  const face = outFace({ out, armed, allowOutOfStock: oneTapWhenOut, flip });
   // The arriving side settles as the card comes flat: the product swells into its plate and the shapes behind it
   // open out. Driven by the turn itself, so it costs nothing and can never fall out of step with it.
   const settle = turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.8, 1, 1] });
@@ -179,7 +180,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
         styles.tile,
         { maxWidth: `${Math.floor(100 / columns) - 1.5}%` },
         blocked && styles.dim,
-        out && !armed && !back && styles.dim,
+        face.dim && !back && styles.dim,
         armed && styles.armed,
         back && styles.back,
         {
@@ -291,7 +292,7 @@ function ProductTileInner({ item, quantity, weighed, oneTapWhenOut = false, colu
                   OUT
                 </MartText>
               </View>
-            ) : (
+            ) : !face.mark ? null : (
               <View style={[styles.outVeil, armed && styles.outVeilArmed]}>
                 <MartText variant="shelf" color={armed ? MART.warning : MART.danger}>
                   {armed ? 'SELL ANYWAY?' : 'OUT'}

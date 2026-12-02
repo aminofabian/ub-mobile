@@ -66,6 +66,11 @@ type Props = {
    * Let a card turn over for a closer look (cards only). The turn is its own control; + and − still change the basket.
    */
   flipCards?: boolean;
+  /**
+   * The shop sells from an empty shelf (`inventory.stockLevels.allowNegativeStock`). Out-of-stock cards are then not
+   * dimmed, and say they are out on their back instead of their face.
+   */
+  sellWhenOut?: boolean;
   /** How many of each product are already in the basket, by item id. Cards show the count. */
   inBasket?: Record<string, number>;
   /** Bump this to put the cursor in the search field (the header's "Add item"). */
@@ -91,7 +96,7 @@ type Props = {
  * Finds items by name, code or barcode and hands the one that was tapped or scanned to `onPick`. It reads the shop's
  * items as they are now: a failed read is said to be one, never shown as "no items".
  */
-export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = 'all', idle = false, continuous = false, scanNote = null, scanTone = 'ok', placeholder = 'Name, code or barcode', cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards = false, focusSignal = 0, showFilter = false, showAdd = false, accent, }: Props) {
+export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = 'all', idle = false, continuous = false, scanNote = null, scanTone = 'ok', placeholder = 'Name, code or barcode', cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards = false, sellWhenOut = false, focusSignal = 0, showFilter = false, showAdd = false, accent, }: Props) {
   const [filter, setFilter] = useState<ItemFilter>(initialFilter);
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -258,6 +263,7 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
               nameLines={nameLines}
               inBasket={inBasket}
               flip={flipCards}
+              sellWhenOut={sellWhenOut}
               onPick={onPick}
               {...(onRemove ? { onRemove } : {})}
             />
@@ -270,6 +276,7 @@ export function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, wit
               columns={columns}
               nameLines={nameLines}
               flip={flipCards}
+              sellWhenOut={sellWhenOut}
               onPress={() => onPick(item)}
               onAdd={() => onPick(item)}
               {...(onRemove ? { onRemove: () => onRemove(item) } : {})}
@@ -315,6 +322,7 @@ function BestSellers({
   nameLines,
   inBasket,
   flip,
+  sellWhenOut,
   onPick,
   onRemove,
 }: {
@@ -322,6 +330,7 @@ function BestSellers({
   nameLines: number;
   inBasket?: Record<string, number>;
   flip: boolean;
+  sellWhenOut: boolean;
   onPick: (item: StockItem) => void;
   onRemove?: (item: StockItem) => void;
 }) {
@@ -341,6 +350,7 @@ function BestSellers({
               frame="rail"
               columns={2}
               flip={flip}
+              sellWhenOut={sellWhenOut}
               nameLines={nameLines > 0 ? Math.min(nameLines, 2) : 2}
               item={shelfItem(item, inBasket)}
               onPress={() => onPick(item)}

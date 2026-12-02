@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   cashSuggestions,
   describePlanProblem,
+  fetchAllowNegativeStock,
   formatKes,
   generateIdempotencyKey,
   isMpesaCode,
@@ -103,6 +105,26 @@ export function SellScreen({
     changeCents: number;
     code: string;
   } | null>(null);
+
+  // Whether the shop sells from an empty shelf. Until the shop has said, out-of-stock cards keep today's dimmed look.
+  // Read again each time the tab comes into view, so a change made in Settings shows on the shelf straight away.
+  const [sellWhenOut, setSellWhenOut] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      fetchAllowNegativeStock(api).then(
+        (allowed) => {
+          if (live) setSellWhenOut(allowed);
+        },
+        () => {
+          // A failed read leaves the last answer in place; the server still decides each sale.
+        }
+      );
+      return () => {
+        live = false;
+      };
+    }, [api])
+  );
 
   useEffect(() => {
     let live = true;
@@ -350,7 +372,8 @@ export function SellScreen({
           onRemove={remove}
           cards
           flipCards
-          columns={2}
+          sellWhenOut={sellWhenOut}
+          columns={3}
           nameLines={0}
           categories={categories}
           onCategory={setCategoryId}

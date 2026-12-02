@@ -318,6 +318,7 @@ export function OwnerNavigator({
               host={tenant.host}
               shopName={tenant.displayName}
               branchName={branchName}
+              canChangeSettings={access.look}
               onOpenCatalogue={() => navigationRef.isReady() && navigationRef.navigate('Catalogue')}
               onOpenBranches={() => navigationRef.isReady() && navigationRef.navigate('Branches')}
             />

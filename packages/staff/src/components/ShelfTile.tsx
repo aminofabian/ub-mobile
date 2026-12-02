@@ -5,6 +5,7 @@ import { formatQty } from '@kiosk/core';
 import { FONT, MART, MOTION, RADIUS, SHADOW, SPACE, WEIGHT, onFill, tint, zoneFor } from '../theme/mart';
 import { MartText, Money } from '../theme/mart-ui';
 import { brandSheet } from '@kiosk/ui';
+import { outOfStockLook } from '../lib/out-of-stock-look';
 
 /** What a shelf tile needs to know about a product — the same few facts the till's tiles show. */
 export type ShelfTileItem = {
@@ -25,6 +26,9 @@ export type ShelfTileItem = {
   /** The shop's name for the unit, when it has one. */
   unitType?: string | null;
 };
+
+/** Room the back of a card needs above the price for the close button and one line of the name. */
+const BACK_HEAD_MIN = 64;
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -74,6 +78,7 @@ export function ShelfTile({
   nameLines = 2,
   frame = 'grid',
   flip = false,
+  sellWhenOut = false,
 }: {
   item: ShelfTileItem;
   onPress: () => void;
@@ -92,6 +97,11 @@ export function ShelfTile({
    * selling face.
    */
   flip?: boolean;
+  /**
+   * The shop sells from an empty shelf. An out-of-stock card then looks like any other, and says it is out only on
+   * its back (or on its face, undimmed, when it cannot turn).
+   */
+  sellWhenOut?: boolean;
 }) {
   const press = useRef(new Animated.Value(0)).current;
   const pressScale = useRef(press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] })).current;
@@ -119,6 +129,7 @@ export function ShelfTile({
     }).start();
   };
   const out = item.onHandUnits !== null && item.onHandUnits <= 0;
+  const look = outOfStockLook({ out, sellWhenOut, flip });
   const count = item.inBasket ?? 0;
   const selected = count > 0;
   const accent = zoneFor(item.name);
@@ -210,16 +221,16 @@ export function ShelfTile({
           .join(', ')}
       >
         <View style={poster ? undefined : styles.wellPad}>
-          <View style={[poster ? styles.poster : styles.well, { backgroundColor: tint(accent, out ? 0.08 : 0.12) }]}>
+          <View style={[poster ? styles.poster : styles.well, { backgroundColor: tint(accent, look.dim ? 0.08 : 0.12) }]}>
             {photo && !photoFailed ? (
               <Image
                 source={{ uri: photo }}
-                style={[styles.image, out && styles.imageOut]}
+                style={[styles.image, look.dim && styles.imageOut]}
                 resizeMode="cover"
                 onError={() => setPhotoFailed(true)}
               />
             ) : (
-              <MartText variant={poster ? 'title' : 'label'} color={tint(MART.ink, out ? 0.28 : 0.5)} style={styles.mark}>
+              <MartText variant={poster ? 'title' : 'label'} color={tint(MART.ink, look.dim ? 0.28 : 0.5)} style={styles.mark}>
                 {initialsOf(item.name)}
               </MartText>
             )}
@@ -242,7 +253,7 @@ export function ShelfTile({
           ) : (
             <Money cents={item.priceCents} color={MART.ink} style={styles.price} />
           )}
-          {out ? (
+          {look.onFront ? (
             <MartText variant="meta" color={MART.danger} style={styles.stockOut}>
               Out of stock
             </MartText>
@@ -457,27 +468,36 @@ function TileBack({
   photo: string | null;
 }) {
   const on = onFill(MART.fallbackPrimary);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const width = size.width;
   const facts = shelfFacts(item);
   const manner = mannerOf(item);
-  const sku = item.sku?.trim() || null;
-  const barcode = item.barcode?.trim() || null;
   const stock = item.onHandUnits;
   const out = stock !== null && stock <= 0;
   const count = item.inBasket ?? 0;
   const selected = count > 0;
-  const codeLines = (sku ? 1 : 0) + (barcode ? 1 : 0);
-  const codesH = codeLines === 0 ? 0 : 12 + codeLines * 18;
   // Price, an optional "by weight" line, and the stock chip. The code plate and stepper sit under it.
-  const offerH = 54 + (manner ? 16 : 0);
+  const offerH = 30 + (stock !== null ? 24 : 0) + (manner ? 16 : 0);
   const stepH = 46;
+  const fullCodeLines = (item.sku?.trim() ? 1 : 0) + (item.barcode?.trim() ? 1 : 0);
+  const fullCodesH = fullCodeLines === 0 ? 0 : 12 + fullCodeLines * 18;
+  // A short card (three across, small photo well) cannot hold the close button and name above everything else. It
+  // gives up the code plate and the initials stamp first: both are on the front, while the name, price and whether
+  // the shelf is empty are what the back is turned over for.
+  const compact = size.height > 0 && size.height - (fullCodesH + offerH + stepH) < BACK_HEAD_MIN;
+  const sku = compact ? null : item.sku?.trim() || null;
+  const barcode = compact ? null : item.barcode?.trim() || null;
+  const codesH = compact ? 0 : fullCodesH;
   const foot = codesH + offerH + stepH;
   // The paper stub starts just above the code plate; its top edge is the wave.
   const footerH = codesH + stepH + 10;
   return (
     <View
       style={[styles.backFill, { backgroundColor: MART.fallbackPrimary }]}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => {
+        const { width: w, height: h } = event.nativeEvent.layout;
+        setSize((was) => (was.width === w && was.height === h ? was : { width: w, height: h }));
+      }}
     >
       <WaveBackdrop hairline={on.hairline} wash={on.wash} />
       <View pointerEvents="none" style={[styles.ticketFoot, { height: footerH }]}>
@@ -509,7 +529,7 @@ function TileBack({
                 <Ionicons name="close" size={16} color={on.primary} />
               </View>
               <View style={{ flex: 1 }} />
-              {stamp ? (
+              {stamp && !compact ? (
                 <View style={[styles.stamp, { borderColor: on.hairline, backgroundColor: on.wash }]}>
                   {photo ? (
                     <Image source={{ uri: photo }} style={styles.image} resizeMode="cover" />
@@ -521,7 +541,7 @@ function TileBack({
                 </View>
               ) : null}
             </View>
-            <MartText variant="heading" color={on.primary} style={[styles.backName, dense && styles.backNameDense]}>
+            <MartText variant="heading" color={on.primary} style={[styles.backName, (dense || compact) && styles.backNameDense]}>
               {item.name}
             </MartText>
             <WaveRule color={on.hairline} />

@@ -37,7 +37,10 @@ export type OwnerAccess = {
   supplies: boolean;
   /** Writing down a payment made to a supplier (`purchasing.payment.write`). */
   paySuppliers: boolean;
-  /** Changing how the shop's apps look: its name, logo and colours (`business.manage_settings`). */
+  /**
+   * Changing how the shop's apps look: its name, logo and colours (`business.manage_settings`). The same permission
+   * changes the shop's own settings, such as selling when out of stock.
+   */
   look: boolean;
   /** Selling from the back office: the till's own permission, `sales.sell`. */
   sell: boolean;

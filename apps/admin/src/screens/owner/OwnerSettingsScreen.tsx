@@ -4,13 +4,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Panel, Row, ScreenHeader, SectionHead } from '../../components/owner-ui';
 import { FONT, GUTTER, MART, RADIUS, SPACE, tint, TYPE } from '../../theme/mart';
 import { Appear, MartText } from '../../theme/mart-ui';
-import { fetchCreditTabsSettings, setRequirePhoneVerification, type ApiClient } from '@kiosk/core';
+import {
+  fetchAllowNegativeStock,
+  fetchCreditTabsSettings,
+  setAllowNegativeStock,
+  setRequirePhoneVerification,
+  type ApiClient,
+} from '@kiosk/core';
 
 type Props = {
   api: ApiClient;
   host: string;
   shopName: string;
   branchName: string | null;
+  /** May change the shop's own settings (`business.manage_settings`). Without it they are shown but cannot be changed. */
+  canChangeSettings?: boolean;
   onOpenCatalogue: () => void;
   onOpenBranches: () => void;
 };
@@ -27,7 +35,7 @@ const IN_APP: readonly { icon: IconName; title: string; subtitle: string; open: 
  * The shop at a glance, then the things it can show natively: prices and branches. Receipts and payment
  * setup are not on the phone; a quiet note says so rather than a link off to the web.
  */
-export function OwnerSettingsScreen({ api, host, shopName, branchName, onOpenCatalogue, onOpenBranches }: Props) {
+export function OwnerSettingsScreen({ api, host, shopName, branchName, canChangeSettings = false, onOpenCatalogue, onOpenBranches }: Props) {
   /** The shop's credit rule: null while it is being read, so the switch never shows a guess. */
   const [requireVerification, setRequireVerification] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,6 +65,35 @@ export function OwnerSettingsScreen({ api, host, shopName, branchName, onOpenCat
       setBusy(false);
     }
   }, [api, busy, requireVerification]);
+
+  /** Whether a sale may go through when the shelf is empty: null while it is being read, so the switch never shows a guess. */
+  const [sellWhenOut, setSellWhenOut] = useState<boolean | null>(null);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockProblem, setStockProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchAllowNegativeStock(api).then(
+      (allowed) => alive && setSellWhenOut(allowed),
+      () => alive && setStockProblem('Could not read this setting. Pull back and open Settings again to retry.')
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api]);
+
+  const toggleSellWhenOut = useCallback(async () => {
+    if (!canChangeSettings || stockBusy || sellWhenOut === null) return;
+    setStockBusy(true);
+    setStockProblem(null);
+    try {
+      setSellWhenOut(await setAllowNegativeStock(api, !sellWhenOut));
+    } catch (error) {
+      setStockProblem(error instanceof Error && error.message ? error.message : 'Could not change that setting.');
+    } finally {
+      setStockBusy(false);
+    }
+  }, [api, canChangeSettings, stockBusy, sellWhenOut]);
 
   const initials =
     (shopName.trim().split(/\s+/)[0]?.[0] ?? '?').toUpperCase() + (shopName.trim().split(/\s+/)[1]?.[0] ?? '').toUpperCase();
@@ -127,6 +164,47 @@ export function OwnerSettingsScreen({ api, host, shopName, branchName, onOpenCat
           {problem ? (
             <MartText variant="meta" color={MART.danger}>
               {problem}
+            </MartText>
+          ) : null}
+        </Panel>
+      </Appear>
+
+      <Appear delay={130} style={{ gap: SPACE.md }}>
+        <SectionHead>Stock</SectionHead>
+        <Panel style={{ gap: SPACE.sm }}>
+          <Pressable
+            onPress={() => void toggleSellWhenOut()}
+            disabled={!canChangeSettings || stockBusy || sellWhenOut === null}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: sellWhenOut === true, disabled: !canChangeSettings || stockBusy || sellWhenOut === null }}
+            accessibilityLabel="Allow selling when out of stock"
+            style={({ pressed }) => [styles.toggleRow, pressed && { opacity: 0.75 }]}
+          >
+            <Ionicons
+              name={sellWhenOut ? 'toggle' : 'toggle-outline'}
+              size={30}
+              color={sellWhenOut ? MART.fallbackPrimary : MART.inkQuiet}
+            />
+            <View style={{ flex: 1, gap: 2 }}>
+              <MartText variant="label">Allow selling when out of stock</MartText>
+              <MartText variant="meta" color={MART.inkQuiet}>
+                {sellWhenOut === null
+                  ? 'Checking…'
+                  : sellWhenOut
+                    ? 'Sales go through when on-hand is zero, and stock goes negative until you receive more. Product cards look normal; turn one over to see it is out.'
+                    : 'Off: a sale with nothing on hand is refused. Out-of-stock cards are faded and say so on their face.'}
+              </MartText>
+            </View>
+            {stockBusy || (sellWhenOut === null && !stockProblem) ? <ActivityIndicator color={MART.inkQuiet} /> : null}
+          </Pressable>
+          {stockProblem ? (
+            <MartText variant="meta" color={MART.danger}>
+              {stockProblem}
+            </MartText>
+          ) : null}
+          {!canChangeSettings && sellWhenOut !== null ? (
+            <MartText variant="meta" color={MART.inkQuiet}>
+              Only someone who manages the shop's settings can change this.
             </MartText>
           ) : null}
         </Panel>

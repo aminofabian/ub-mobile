@@ -39,6 +39,7 @@ export * from './customer-match';
 export * from './phone';
 export * from './customer-lookup';
 export * from './credit-settings';
+export * from './stock-settings';
 export * from './stock-adjust';
 export * from './stock-access';
 export * from './departments';
