@@ -5,6 +5,7 @@ import { getTenantDisplayName } from '@kiosk/core';
 import { MART, RADIUS, SPACE, tint } from '../theme/mart';
 import { MartButton, MartText, Screen } from '../theme/mart-ui';
 import { Entrance } from '../theme/Entrance';
+import { PoweredByKiosk } from '../theme/AuthFrame';
 
 interface WhiteLabelErrorScreenProps {
   message: string;
@@ -30,12 +31,9 @@ export function WhiteLabelErrorScreen({ message, onRetry }: WhiteLabelErrorScree
           <MartButton label="Try again" onPress={onRetry} style={styles.retry} />
         </Entrance>
 
-        <View style={styles.footerMark}>
-          <View style={[styles.footerDot, { backgroundColor: MART.fallbackPrimary }]} />
-          <MartText variant="shelf" color={MART.inkQuiet}>
-            POWERED BY KIOSK
-          </MartText>
-        </View>
+        <Entrance delay={120} style={styles.footerMark}>
+          <PoweredByKiosk />
+        </Entrance>
       </View>
     </Screen>
   );
@@ -54,10 +52,12 @@ const styles = StyleSheet.create({
     padding: SPACE.xxl,
     backgroundColor: MART.paperElevated,
     borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: MART.border,
     shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 3,
   },
   badge: {
@@ -70,6 +70,5 @@ const styles = StyleSheet.create({
   title: { textAlign: 'center' },
   message: { textAlign: 'center' },
   retry: { alignSelf: 'stretch', marginTop: SPACE.sm },
-  footerMark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 },
+  footerMark: { alignItems: 'center' },
 });

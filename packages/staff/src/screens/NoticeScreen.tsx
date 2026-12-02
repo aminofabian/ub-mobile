@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { MART, RADIUS, SPACE, tint } from '../theme/mart';
 import { MartButton, MartText, Screen } from '../theme/mart-ui';
 import { Entrance } from '../theme/Entrance';
+import { PoweredByKiosk } from '../theme/AuthFrame';
 import type { Notice, NoticeActionId } from '../lib/notices';
 
 interface NoticeScreenProps {
@@ -44,10 +45,7 @@ export function NoticeScreen({ notice, onAction, busy = false }: NoticeScreenPro
         </Entrance>
 
         <Entrance delay={120} style={styles.footerMark}>
-          <View style={[styles.footerDot, { backgroundColor: brand }]} />
-          <MartText variant="shelf" color={MART.inkQuiet}>
-            POWERED BY KIOSK
-          </MartText>
+          <PoweredByKiosk />
         </Entrance>
       </ScrollView>
     </Screen>
@@ -68,10 +66,12 @@ const styles = StyleSheet.create({
     padding: SPACE.xxl,
     backgroundColor: MART.paperElevated,
     borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: MART.border,
     shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 3,
   },
   badge: {
@@ -85,6 +85,5 @@ const styles = StyleSheet.create({
   body: { textAlign: 'center' },
   actions: { alignSelf: 'stretch', gap: SPACE.sm, marginTop: SPACE.sm },
   action: {},
-  footerMark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 },
+  footerMark: { alignItems: 'center' },
 });

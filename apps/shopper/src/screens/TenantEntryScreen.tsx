@@ -4,10 +4,9 @@ import {
   ActivityIndicator,
   BackHandler,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   type TextInput,
@@ -48,13 +47,13 @@ import {
 import { createSearchSession, type SearchSession, type SearchView } from '../lib/search-session';
 import { cardFromHit, cardFromStore } from '../lib/store-card';
 import { useOpening } from '../lib/useOpening';
+import { AuthCard, barStyleOn, BrandHeader, MessageBox, Rise, STAGGER } from '../components/AuthChrome';
 import { Capsule, ChipButton } from '../components/Capsule';
-import { Coast, COAST_SWELL } from '../components/Coast';
 import { Field } from '../components/Field';
-import { FONT, GUTTER, MART, onFill, RADIUS, SPACE, TYPE } from '../theme/mart';
+import { FONT, MART, SPACE, TYPE } from '../theme/mart';
 
-/** Before a shop is chosen there is no shop colour: the land is the app's own green. */
-const ON_LAND = onFill(MART.fallbackPrimary);
+/** Before a shop is chosen there is no shop colour: the header is the app's own green. */
+const LAND = MART.fallbackPrimary;
 
 /** What a link already found, to show the moment the picker opens. */
 export type PickerSeed = { store: StoreSnapshot } | { problem: Problem; input: string };
@@ -107,7 +106,6 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
 
   const [text, setText] = useState('');
   const [, setFocused] = useState(false);
-  const [land, setLand] = useState(0);
   const [search, setSearch] = useState<SearchView>({ kind: 'idle' });
   const [recents, setRecents] = useState<StoreSnapshot[] | null>(null);
   const [lookup, setLookup] = useState<Lookup>(() => lookupFromSeed(seed));
@@ -129,6 +127,12 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
     return () => {
       mounted.current = false;
     };
+  }, []);
+
+  // Light status-bar text on the green header. Pushed after mount so it sits above a style set beside this screen.
+  useEffect(() => {
+    const entry = StatusBar.pushStackEntry({ barStyle: barStyleOn(LAND), animated: true });
+    return () => StatusBar.popStackEntry(entry);
   }, []);
 
   // The search box: one session for the life of the screen.
@@ -371,51 +375,41 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
   const rows = search.kind === 'results' || search.kind === 'searching' ? search.hits : [];
   const showRecents = sectionOpen && !showRows && (recents?.length ?? 0) > 0;
 
-  const intro = directoryEnabled
-    ? `Search by name, or scan the QR code at the till${codesEnabled ? ', or type the shop code' : ''}.`
-    : `Scan the QR code at the till${codesEnabled ? ', or type the shop code' : ''}.`;
+  const intro = directoryEnabled ? 'Search by name or scan the QR code at the till.' : 'Scan the QR code at the till.';
 
   return (
-    <KeyboardAvoidingView style={styles.shell} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.shell}>
       <ScrollView
         style={locked ? styles.locked : undefined}
         contentContainerStyle={{ paddingBottom: insets.bottom + SPACE.xxl }}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
       >
-        <View
-          onLayout={(event) => setLand(Math.round(event.nativeEvent.layout.height))}
-          // Until the land has been measured it is a plain field, so the cream words are never on cream.
-          style={[
-            styles.land,
-            { paddingTop: insets.top + SPACE.md },
-            land === 0 && { backgroundColor: MART.fallbackPrimary },
-          ]}
-        >
-          {land > 0 ? <Coast color={MART.fallbackPrimary} height={land} /> : null}
-          <View style={styles.landTop}>
-            <Text numberOfLines={1} style={styles.markText}>
-              {PLATFORM_NAME}
-            </Text>
-            {onCancel ? (
-              <ChipButton
-                icon="close"
-                label={currentShopName ? `Back to ${currentShopName}` : 'Back'}
-                onPress={onCancel}
-                fill={ON_LAND.primary}
-                color={MART.fallbackPrimary}
-              />
-            ) : null}
-          </View>
+        <BrandHeader
+          fill={LAND}
+          name={PLATFORM_NAME}
+          title="Find your shop"
+          subtitle={intro}
+          topInset={insets.top}
+          action={
+            onCancel
+              ? {
+                  label: 'Back',
+                  icon: 'chevron-back',
+                  onPress: onCancel,
+                  accessibilityLabel: currentShopName ? `Back to ${currentShopName}` : 'Back',
+                }
+              : null
+          }
+        />
 
-          <Text accessibilityRole="header" style={styles.title}>
-            Find your shop
-          </Text>
-          <Text style={styles.body}>{intro}</Text>
-
-          <View style={styles.searchRow}>
+        <AuthCard>
+          <Rise delay={140} style={styles.searchRow}>
             {directoryEnabled ? (
               <Field
                 ref={inputRef}
+                on="tile"
                 icon="search"
                 containerStyle={styles.searchField}
                 placeholder="Search shops by name"
@@ -463,10 +457,45 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
                 style={styles.searchField}
               />
             )}
-          </View>
-        </View>
+          </Rise>
 
-        <View style={styles.content}>
+          {sectionOpen && !showRows && codesEnabled ? (
+            <Rise delay={140 + STAGGER} style={styles.codeBlock}>
+              <Text accessibilityRole="header" style={styles.codeHead}>
+                Have a shop code?
+              </Text>
+              <View style={styles.codeRow}>
+                <Field
+                  ref={codeRef}
+                  on="tile"
+                  containerStyle={styles.codeField}
+                  style={styles.codeInput}
+                  placeholder="K7M4Q"
+                  value={code}
+                  onChangeText={setCode}
+                  onFocus={() => setCodeFocused(true)}
+                  onBlur={() => setCodeFocused(false)}
+                  onSubmitEditing={handleCode}
+                  returnKeyType="go"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={12}
+                  accessibilityLabel="Shop code"
+                  error={codeHint}
+                />
+                <Capsule
+                  label="Find"
+                  onPress={handleCode}
+                  disabled={parsedCode.kind !== 'ok'}
+                  stretch={false}
+                  style={styles.codeButton}
+                />
+              </View>
+            </Rise>
+          ) : null}
+        </AuthCard>
+
+        <Rise delay={140 + STAGGER * 2} style={styles.content}>
         {lookup.kind === 'busy' ? (
           <View style={styles.busy} accessibilityLiveRegion="polite">
             <ActivityIndicator color={MART.ink} />
@@ -569,45 +598,7 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
                 />
               ))}
             </View>
-            {openError ? (
-              <View style={styles.errorBox}>
-                <Text accessibilityLiveRegion="polite" style={styles.error}>
-                  {openError}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {sectionOpen && !showRows && codesEnabled ? (
-          <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionHead}>Have a shop code?</Text>
-            <View style={styles.codeRow}>
-              <Field
-                ref={codeRef}
-                containerStyle={styles.codeField}
-                style={styles.codeInput}
-                placeholder="K7M4Q"
-                value={code}
-                onChangeText={setCode}
-                onFocus={() => setCodeFocused(true)}
-                onBlur={() => setCodeFocused(false)}
-                onSubmitEditing={handleCode}
-                returnKeyType="go"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={12}
-                accessibilityLabel="Shop code"
-                error={codeHint}
-              />
-              <Capsule
-                label="Find"
-                onPress={handleCode}
-                disabled={parsedCode.kind !== 'ok'}
-                stretch={false}
-                style={styles.codeButton}
-              />
-            </View>
+            {openError ? <MessageBox tone="error" message={openError} /> : null}
           </View>
         ) : null}
 
@@ -625,7 +616,7 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
         <View style={styles.section}>
           <HelpRow support={config.support} />
         </View>
-        </View>
+        </Rise>
       </ScrollView>
 
       <ScanModal
@@ -639,7 +630,7 @@ export function TenantEntryScreen({ platform, seed, onCancel, currentShopName, o
           setTimeout(() => codeRef.current?.focus(), 400);
         }}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -660,10 +651,7 @@ function ProblemPanel({
   const actions = copy.actions.filter((action) => action !== 'retry' || lookup.again);
   return (
     <View style={styles.section}>
-      <View style={[styles.problem, styles.problemHard]} accessibilityLiveRegion="polite">
-        <Text style={styles.problemTitle}>{copy.title}</Text>
-        <Text style={styles.problemBody}>{copy.body}</Text>
-      </View>
+      <MessageBox tone="error" title={copy.title} message={copy.body} />
       <View style={styles.problemActions}>
         {actions.map((action, index) => (
           <ActionButton
@@ -688,10 +676,7 @@ function InlineProblem({
 }) {
   return (
     <View style={styles.section}>
-      <View style={styles.problem} accessibilityLiveRegion="polite">
-        <Text style={styles.problemTitle}>{copy.title}</Text>
-        <Text style={styles.problemBody}>{copy.body}</Text>
-      </View>
+      <MessageBox tone="info" title={copy.title} message={copy.body} />
       {copy.actions.length > 0 ? (
         <View style={styles.problemActions}>
           {copy.actions.map((action, index) => (
@@ -717,93 +702,48 @@ const styles = StyleSheet.create({
   locked: {
     pointerEvents: 'none',
   },
-  land: {
-    paddingHorizontal: GUTTER,
-    paddingBottom: SPACE.xl,
-    marginBottom: COAST_SWELL,
-  },
-  landTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-    marginBottom: SPACE.xl,
-  },
-  markText: {
-    ...TYPE.heading,
-    flex: 1,
-    color: ON_LAND.primary,
-  },
-  title: {
-    ...TYPE.display,
-    fontSize: 40,
-    lineHeight: 40,
-    color: ON_LAND.primary,
-  },
-  body: {
-    ...TYPE.body,
-    marginTop: SPACE.md,
-    maxWidth: 340,
-    color: ON_LAND.secondary,
-  },
   searchRow: {
-    marginTop: SPACE.xl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
   },
   searchField: {
     flex: 1,
+    minWidth: 0,
+  },
+  codeBlock: {
+    gap: SPACE.sm,
+  },
+  codeHead: {
+    ...TYPE.label,
+    marginLeft: SPACE.xs,
+    color: MART.inkMuted,
   },
   content: {
-    paddingHorizontal: GUTTER,
+    paddingHorizontal: SPACE.lg,
   },
   section: {
-    marginTop: SPACE.xxl,
+    marginTop: SPACE.xl,
     gap: SPACE.md,
   },
   sectionHead: {
-    ...TYPE.title,
+    ...TYPE.heading,
+    marginLeft: SPACE.xs,
     color: MART.ink,
   },
   list: {
     gap: SPACE.sm,
   },
   busy: {
-    marginTop: SPACE.xxl,
+    marginTop: SPACE.xl,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: SPACE.md,
   },
   busyText: {
     ...TYPE.body,
     color: MART.inkMuted,
-  },
-  errorBox: {
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: MART.dangerSurface,
-  },
-  error: {
-    ...TYPE.label,
-    color: MART.danger,
-  },
-  problem: {
-    padding: SPACE.xl,
-    gap: SPACE.xs,
-    borderRadius: RADIUS.lg,
-    backgroundColor: MART.infoSurface,
-  },
-  problemHard: {
-    backgroundColor: MART.dangerSurface,
-  },
-  problemTitle: {
-    ...TYPE.heading,
-    color: MART.ink,
-  },
-  problemBody: {
-    ...TYPE.body,
-    color: MART.ink,
   },
   problemActions: {
     gap: SPACE.sm,
@@ -815,6 +755,7 @@ const styles = StyleSheet.create({
   },
   codeField: {
     flex: 1,
+    minWidth: 0,
   },
   codeInput: {
     fontFamily: FONT.bold,

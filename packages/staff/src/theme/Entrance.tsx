@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, type ViewProps } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, type ViewProps } from 'react-native';
 import { SPACE } from './mart';
 
 /**
@@ -17,6 +17,7 @@ export function Entrance({
   const t = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    let cancelled = false;
     const anim = Animated.timing(t, {
       toValue: 1,
       duration: 360,
@@ -24,8 +25,18 @@ export function Entrance({
       easing: Easing.bezier(0.23, 1, 0.32, 1),
       useNativeDriver: true,
     });
-    anim.start();
-    return () => anim.stop();
+    // Someone who has asked for less motion gets the screen in place at once.
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) t.setValue(1);
+        else anim.start();
+      });
+    return () => {
+      cancelled = true;
+      anim.stop();
+    };
   }, [t, delay]);
 
   return (

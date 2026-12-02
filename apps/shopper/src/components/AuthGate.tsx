@@ -6,16 +6,7 @@ import {
   resendVerificationEmail,
 } from '@kiosk/core';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Dimensions,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
@@ -30,10 +21,10 @@ import {
 } from '../lib/shopper-profile';
 import { useTenant } from '../lib/TenantContext';
 import { doneFeel, failFeel, stepFeel } from '../lib/haptics';
-import { FONT, GUTTER, MART, martFromTenant, onFill, RADIUS, SETTLE, SPACE, TYPE } from '../theme/mart';
+import { FONT, MART, martFromTenant, onFill, RADIUS, SETTLE, SPACE, TYPE } from '../theme/mart';
+import { AUTH_DURATION, AuthCard, barStyleOn, BrandHeader, EyeToggle, MessageBox, Rise, STAGGER, TextLink } from './AuthChrome';
 import { Capsule } from './Capsule';
 import { Field } from './Field';
-import { SHEET_SCRIM, SheetPanel } from './SheetPanel';
 import { saveTabPhone as rememberTillPhone } from '../lib/remembered-phone';
 
 export type AuthIntent = 'pass' | 'checkout';
@@ -206,10 +197,6 @@ function AuthSheet({
   const keyboardHeight = useKeyboardHeight();
   const scrollRef = useRef<ScrollView>(null);
   const mart = martFromTenant(tenant);
-  const sheetMax = Math.min(
-    Dimensions.get('window').height * 0.92,
-    Dimensions.get('window').height - keyboardHeight - SPACE.sm
-  );
   const [lane, setLane] = useState<'in' | 'join'>('join');
   const [step, setStep] = useState<'phone' | 'code' | 'details'>('phone');
   const [busy, setBusy] = useState(false);
@@ -223,9 +210,22 @@ function AuthSheet({
   const [shipping, setShipping] = useState('');
   const [masked, setMasked] = useState('');
   const submittingCode = useRef(false);
+  const [showSecret, setShowSecret] = useState(false);
+  // Set once the opening entrance has played, so a later step's fields arrive without waiting.
+  const entered = useRef(false);
+
+  useEffect(() => {
+    entered.current = false;
+    if (!visible) return undefined;
+    const timer = setTimeout(() => {
+      entered.current = true;
+    }, 140 + STAGGER * 2 + AUTH_DURATION);
+    return () => clearTimeout(timer);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
+    setShowSecret(false);
     setLane('join');
     setStep('phone');
     setError(null);
@@ -373,6 +373,7 @@ function AuthSheet({
     }
   }
 
+
   const title =
     intent === 'checkout'
       ? lane === 'in'
@@ -384,12 +385,12 @@ function AuthSheet({
 
   const hint =
     lane === 'in'
-      ? 'Same email as the website. PIN or password.'
+      ? 'Use the same email as the website.'
       : step === 'phone'
-        ? 'We’ll text a 4-digit code to this line.'
+        ? 'We’ll text a 4-digit code to your phone.'
         : step === 'code'
-          ? `Code sent to ${masked || formatPhoneDisplay(phone)}. We’ll fill it from the text.`
-          : 'Email and where to deliver. That’s the last step.';
+          ? `Code sent to ${masked || formatPhoneDisplay(phone)}.`
+          : 'Last step: your email and where to deliver.';
   const action =
     lane === 'in'
       ? 'Sign in'
@@ -400,163 +401,178 @@ function AuthSheet({
           : 'Create account';
   // A step with one field says what is wrong under that field; a step with several says it under them all.
   const oneField = lane === 'join' && step !== 'details';
+  // The fields of a new step arrive at once; on opening they wait their turn after the switch above them.
+  const fieldsDelay = entered.current ? 0 : 140 + STAGGER;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.dim} onPress={onClose} accessibilityLabel="Close" />
-        <SheetPanel
-          title={title}
-          hint={hint}
-          onClose={onClose}
-          style={{
-            maxHeight: sheetMax,
-            marginBottom: keyboardHeight,
-            paddingBottom: SPACE.lg + (keyboardHeight > 0 ? SPACE.sm : insets.bottom),
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.screen}>
+        <StatusBar barStyle={barStyleOn(mart.primary)} />
+        <ScrollView
+          ref={scrollRef}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingBottom: insets.bottom + SPACE.xxl + (Platform.OS === 'android' ? keyboardHeight : 0),
+          }}
+          onContentSizeChange={() => {
+            if (keyboardHeight > 0) scrollRef.current?.scrollToEnd({ animated: true });
           }}
         >
-          <View style={styles.lanes}>
-            <Segmented
-              options={LANES}
-              value={lane}
-              label="Join or sign in"
-              onChange={(next) => {
-                setLane(next);
-                if (next === 'join') resetJoin();
-                else setError(null);
-              }}
-            />
-          </View>
+          <BrandHeader
+            fill={mart.primary}
+            name={mart.displayName}
+            logoUrl={mart.logoUrl}
+            title={title}
+            subtitle={hint}
+            topInset={insets.top}
+            action={{ label: 'Close', icon: 'close', onPress: onClose }}
+          />
 
-          <ScrollView
-            ref={scrollRef}
-            style={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
-            onContentSizeChange={() => {
-              if (keyboardHeight > 0) scrollRef.current?.scrollToEnd({ animated: true });
-            }}
-          >
-            {lane === 'in' ? (
-              <>
-                <Field
-                  {...PLAIN}
-                  label="Email"
-                  icon="mail-outline"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  textContentType="username"
-                />
-                <Field
-                  {...PLAIN}
-                  label="PIN or password"
-                  icon="lock-closed-outline"
-                  value={secret}
-                  onChangeText={setSecret}
-                  secureTextEntry
-                  keyboardType={looksLikeStaffPin(secret) ? 'number-pad' : 'default'}
-                />
-              </>
-            ) : step === 'phone' ? (
-              <Field
-                {...PLAIN}
-                label="Phone"
-                icon="call-outline"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                placeholder="07…"
-                autoComplete="tel"
-                textContentType="telephoneNumber"
-                error={error}
-              />
-            ) : step === 'code' ? (
-              <Field
-                {...PLAIN}
-                label="4-digit code"
-                value={code}
-                onChangeText={onCodeChange}
-                keyboardType="number-pad"
-                placeholder="••••"
-                autoFocus
-                maxLength={4}
-                autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
-                textContentType="oneTimeCode"
-                importantForAutofill="yes"
-                inputMode="numeric"
-                onSubmitEditing={() => void confirmCode()}
-                error={error}
-                style={styles.code}
-              />
-            ) : (
-              <>
-                <Field
-                  {...PLAIN}
-                  label="Full name"
-                  icon="person-outline"
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                  autoComplete="name"
-                />
-                <Field
-                  {...PLAIN}
-                  label="Email"
-                  icon="mail-outline"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoComplete="email"
-                />
-                <Field
-                  {...PLAIN}
-                  label="Estate / street"
-                  icon="location-outline"
-                  value={shipping}
-                  onChangeText={setShipping}
-                  placeholder="e.g. Mirema Drive, opposite the church"
-                />
-              </>
-            )}
-
-            {error && !oneField ? (
-              <View style={styles.errorBox} accessibilityRole="alert" accessibilityLiveRegion="polite">
-                <Text style={styles.error}>{error}</Text>
-              </View>
-            ) : null}
-          </ScrollView>
-
-          <View style={styles.actions}>
-            <Capsule
-              label={action}
-              chip="arrow-forward"
-              fill={mart.primary}
-              busy={busy}
-              onPress={() => {
-                if (lane === 'in') void signIn();
-                else if (step === 'phone') void sendCode();
-                else if (step === 'code') void confirmCode();
-                else void finishJoin();
-              }}
-            />
-            {lane === 'join' && step !== 'phone' ? (
-              <Pressable
-                onPress={() => {
-                  setError(null);
-                  submittingCode.current = false;
-                  setStep(step === 'details' ? 'code' : 'phone');
+          <AuthCard>
+            <Rise delay={140}>
+              <Segmented
+                options={LANES}
+                value={lane}
+                label="Join or sign in"
+                onChange={(next) => {
+                  setLane(next);
+                  if (next === 'join') resetJoin();
+                  else setError(null);
                 }}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-              >
-                <Text style={styles.backText}>Back</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </SheetPanel>
+              />
+            </Rise>
+
+            <Rise key={`${lane}-${step}`} delay={fieldsDelay} style={styles.fields}>
+              {lane === 'in' ? (
+                <>
+                  <Field
+                    {...PLAIN}
+                    on="tile"
+                    label="Email"
+                    icon="mail-outline"
+                    value={email}
+                    onChangeText={setEmail}
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    textContentType="username"
+                  />
+                  <Field
+                    {...PLAIN}
+                    on="tile"
+                    label="PIN or password"
+                    icon="lock-closed-outline"
+                    value={secret}
+                    onChangeText={setSecret}
+                    secureTextEntry={!showSecret}
+                    keyboardType={looksLikeStaffPin(secret) ? 'number-pad' : 'default'}
+                    trailing={<EyeToggle shown={showSecret} onToggle={() => setShowSecret((shown) => !shown)} />}
+                  />
+                </>
+              ) : step === 'phone' ? (
+                <Field
+                  {...PLAIN}
+                  on="tile"
+                  label="Phone"
+                  icon="call-outline"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  placeholder="07…"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  error={error}
+                />
+              ) : step === 'code' ? (
+                <Field
+                  {...PLAIN}
+                  on="tile"
+                  label="4-digit code"
+                  value={code}
+                  onChangeText={onCodeChange}
+                  keyboardType="number-pad"
+                  placeholder="••••"
+                  autoFocus
+                  maxLength={4}
+                  autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+                  textContentType="oneTimeCode"
+                  importantForAutofill="yes"
+                  inputMode="numeric"
+                  onSubmitEditing={() => void confirmCode()}
+                  error={error}
+                  style={styles.code}
+                />
+              ) : (
+                <>
+                  <Field
+                    {...PLAIN}
+                    on="tile"
+                    label="Full name"
+                    icon="person-outline"
+                    value={name}
+                    onChangeText={setName}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                  />
+                  <Field
+                    {...PLAIN}
+                    on="tile"
+                    label="Email"
+                    icon="mail-outline"
+                    value={email}
+                    onChangeText={setEmail}
+                    keyboardType="email-address"
+                    autoComplete="email"
+                  />
+                  <Field
+                    {...PLAIN}
+                    on="tile"
+                    label="Estate / street"
+                    icon="location-outline"
+                    value={shipping}
+                    onChangeText={setShipping}
+                    placeholder="e.g. Mirema Drive, opposite the church"
+                  />
+                </>
+              )}
+            </Rise>
+
+            {error && !oneField ? <MessageBox tone="error" message={error} /> : null}
+
+            <Rise delay={140 + STAGGER * 2} style={styles.actions}>
+              <Capsule
+                label={action}
+                chip="arrow-forward"
+                fill={mart.primary}
+                busy={busy}
+                onPress={() => {
+                  if (lane === 'in') void signIn();
+                  else if (step === 'phone') void sendCode();
+                  else if (step === 'code') void confirmCode();
+                  else void finishJoin();
+                }}
+              />
+              {lane === 'join' && step !== 'phone' ? (
+                <TextLink
+                  label="Back"
+                  icon="chevron-back"
+                  onPress={() => {
+                    setError(null);
+                    submittingCode.current = false;
+                    setStep(step === 'details' ? 'code' : 'phone');
+                  }}
+                />
+              ) : null}
+            </Rise>
+          </AuthCard>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -571,39 +587,13 @@ const PLAIN = {
 } as const;
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: SHEET_SCRIM },
-  lanes: {
-    paddingHorizontal: GUTTER,
-    paddingTop: SPACE.xs,
-  },
-  scroll: {
-    flexShrink: 1,
-  },
-  body: {
-    paddingHorizontal: GUTTER,
-    paddingTop: SPACE.xl,
-    paddingBottom: SPACE.md,
-    gap: SPACE.lg,
-  },
+  screen: { flex: 1, backgroundColor: MART.paper },
+  fields: { gap: SPACE.lg },
   code: {
     fontFamily: FONT.black,
     fontSize: 30,
     letterSpacing: 14,
     textAlign: 'center',
   },
-  errorBox: {
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: MART.dangerSurface,
-  },
-  error: { ...TYPE.label, color: MART.danger },
-  actions: {
-    paddingHorizontal: GUTTER,
-    paddingTop: SPACE.sm,
-  },
-  back: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  backText: { ...TYPE.label, color: MART.ink, textDecorationLine: 'underline' },
-  pressed: { opacity: 0.6 },
+  actions: { gap: SPACE.xs, marginTop: SPACE.xs },
 });
