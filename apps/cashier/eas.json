@@ -63,6 +63,13 @@
     }
   },
   "submit": {
+    "production": {
+      "android": {
+        "serviceAccountKeyPath": "../../google-service-account.json",
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
     "palmart": {
       "ios": {
         "appleTeamId": "APPLE_TEAM_ID",
