@@ -49,3 +49,4 @@ export * from './tenant-keeper';
 export * from './timeout';
 export * from './words';
 export * from './till-device';
+export * from './shop-signup';

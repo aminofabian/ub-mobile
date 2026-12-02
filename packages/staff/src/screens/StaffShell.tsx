@@ -64,6 +64,7 @@ import { BranchSelectScreen } from './BranchSelectScreen';
 import { NoticeScreen } from './NoticeScreen';
 import { PairScreen, type PairScannerRenderer } from './PairScreen';
 import { SignInScreen, type SignedInDetails } from './SignInScreen';
+import { ShopSignUpScreen } from './ShopSignUpScreen';
 import { TenantEntryScreen } from './TenantEntryScreen';
 import { WhiteLabelErrorScreen } from './WhiteLabelErrorScreen';
 import { OpeningScreen } from './OpeningScreen';
@@ -127,6 +128,11 @@ export interface StaffShellProps {
    * off, with no PIN and no shop search. Signing out still clears it.
    */
   rememberSession?: boolean;
+  /**
+   * Someone with no shop yet may open one from the store screen and become its owner (the Admin app). The till, the
+   * counter and the back room do not offer it: their people join a shop that already exists.
+   */
+  allowShopSignUp?: boolean;
   children: (session: StaffSession) => React.ReactNode;
 }
 
@@ -154,7 +160,7 @@ function openShop(): string | undefined {
  * person is from the server, check the app fits them, work out the branch, and only then open the app.
  * The four apps used to carry their own copy of this; they now render their screens inside it.
  */
-export function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, rememberSession = false, children }: StaffShellProps) {
+export function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, rememberSession = false, allowShopSignUp = false, children }: StaffShellProps) {
   // UI type is the device face (SF Pro / Roboto) — same as the soft POS mockups. Custom faces stay
   // loaded only for leftover call sites that still name them. If loading fails, nothing breaks.
   const [fontsLoaded, fontsError] = useFonts({
@@ -282,6 +288,19 @@ export function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTi
     setKnown([]);
     setUnsent(0);
   }, [tenantSlug, go, setAuthenticated, rememberSession]);
+
+  // A new owner who has just opened their shop is already signed in: go straight in rather than ask them again.
+  const signedUpTo = useRef<string | null>(null);
+  const [signingUp, setSigningUp] = useState(false);
+  useEffect(() => {
+    // Let in by the kept-session path instead: nothing is left to do.
+    if (stage.name === 'ready' && tenantSlug === signedUpTo.current) signedUpTo.current = null;
+    if (!tenantSlug || signedUpTo.current !== tenantSlug || stage.name !== 'signin') return;
+    signedUpTo.current = null;
+    void enter();
+    // `enter` is declared below; it is stable for a given shop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantSlug, stage.name]);
 
   useEffect(() => {
     if (!tenantId || stage.name !== 'signin') return;
@@ -502,9 +521,24 @@ export function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTi
 
   if ((!fontsLoaded && !fontsError) || phase === 'loading') return <View style={styles.blank} />;
   if (phase === 'error' && bootError) return <WhiteLabelErrorScreen message={bootError} onRetry={retry} />;
+  if (signingUp && (phase === 'tenant' || !tenant)) {
+    return (
+      <ShopSignUpScreen
+        baseURL={baseURL}
+        onCancel={() => setSigningUp(false)}
+        onDone={(opened: TenantContext) => {
+          signedUpTo.current = opened.slug;
+          setSigningUp(false);
+          setTenant(opened);
+          setPhase('branch');
+        }}
+      />
+    );
+  }
   if (phase === 'tenant' || !tenant) {
     return (
       <TenantEntryScreen
+        onCreateShop={allowShopSignUp ? () => setSigningUp(true) : undefined}
         baseURL={baseURL}
         appTitle={appTitle}
         onTenantResolved={(resolved: TenantContext) => {

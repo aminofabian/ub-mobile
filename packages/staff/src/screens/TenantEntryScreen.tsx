@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Keyboard, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   describeStoreResult,
@@ -15,16 +15,19 @@ import {
 } from '@kiosk/core';
 import { confirmLeavingUnsent } from '../lib/store-switch';
 import { readTyped, searchable, shopInitials, typedHint, type Typed } from '../lib/shop-finder';
-import { FONT, MART, onFill, RADIUS, SPACE, tint, TYPE, WEIGHT } from '../theme/mart';
-import { MartText, PressableScale, Screen } from '../theme/mart-ui';
+import { MART, onFill, RADIUS, SPACE, tint } from '../theme/mart';
+import { MartText, PressableScale } from '../theme/mart-ui';
+import { AuthFrame, AuthMessage } from '../theme/AuthFrame';
+import { Breathe } from '../theme/Playful';
 import { Field } from '../theme/Field';
-import { Entrance } from '../theme/Entrance';
 import { brandSheet } from '@kiosk/ui';
 
 interface TenantEntryScreenProps {
   baseURL: string;
   appTitle: string;
   onTenantResolved: (tenant: TenantContext) => void;
+  /** Offered to someone with no shop yet: open a new one here (the Admin app, which owners use). */
+  onCreateShop?: () => void;
 }
 
 const TYPING_PAUSE_MS = 280;
@@ -120,7 +123,7 @@ function Choice({
           <Ionicons name={icon ?? 'storefront-outline'} size={20} color={MART.fallbackPrimary} />
         </View>
       )}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={styles.choiceText}>
         <MartText variant="heading" numberOfLines={1}>
           {title}
         </MartText>
@@ -147,7 +150,7 @@ type Found = { state: 'idle' } | { state: 'searching' } | { state: 'hits'; hits:
  * shop opens its name fills the screen for half a second before the sign-in takes over, so the person sees which shop
  * they walked into. This screen is seen rarely, which is what earns it that moment.
  */
-export function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }: TenantEntryScreenProps) {
+export function TenantEntryScreen({ baseURL, appTitle, onTenantResolved, onCreateShop }: TenantEntryScreenProps) {
   const reduced = useReducedMotion();
   const [input, setInput] = useState('');
   const [found, setFound] = useState<Found>({ state: 'idle' });
@@ -300,189 +303,228 @@ export function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }: Tenan
 
   const busy = opening !== null;
   const hits = found.state === 'hits' ? found.hits : [];
+  /** Nobody has used a shop on this phone yet: opening one is most likely why they are here, so it leads. */
+  const firstTime = Boolean(onCreateShop) && remembered.length === 0;
 
   return (
-    <Screen style={styles.container}>
-      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {/* The front door: who this app is for, and a greeting that knows the hour. */}
-        <View style={[styles.pass, { backgroundColor: brand }]}>
-          <View style={[styles.orb, styles.orbOne, { backgroundColor: on.primary, opacity: 0.1 }]} />
-          <View style={[styles.orb, styles.orbTwo, { backgroundColor: on.primary, opacity: 0.08 }]} />
-          <Entrance>
-            <MartText variant="label" color={on.secondary}>
-              {appTitle}
-            </MartText>
-          </Entrance>
-          <Entrance delay={60}>
-            <MartText variant="display" color={on.primary} style={styles.passTitle}>
-              {greeting}.
-            </MartText>
-            <MartText variant="body" color={on.secondary} style={styles.passHint}>
-              Which shop are you working at today?
-            </MartText>
-          </Entrance>
-        </View>
-
-        <Entrance delay={120} style={styles.formBody}>
-          {remembered.length > 0 && typed.kind === 'empty' ? (
-            <View style={{ gap: SPACE.sm }}>
-              <MartText variant="label" color={MART.inkMuted}>
-                On this phone
-              </MartText>
-              {remembered.map((store, index) => (
-                <Arrive key={store.businessId} index={index} reduced={reduced}>
-                  <Choice
-                    mark={<ShopMark name={store.displayName} logoUrl={typeof store.branding?.logoUrl === 'string' ? store.branding.logoUrl : null} />}
-                    title={store.displayName}
-                    subtitle={store.host}
-                    busy={opening === `known:${store.businessId}`}
-                    disabled={busy}
-                    onPress={() => void openRemembered(store)}
-                  />
-                </Arrive>
-              ))}
-            </View>
-          ) : null}
-
-          <View style={{ gap: SPACE.sm }}>
-            <Field
-              on="tile"
-              label={remembered.length > 0 && typed.kind === 'empty' ? 'Or find another shop' : 'Find your shop'}
-              icon={typed.kind === 'email' || typed.kind === 'email_started' ? 'mail-outline' : typed.kind === 'address' ? 'globe-outline' : 'search-outline'}
-              placeholder="Shop name, web address or email"
-              value={input}
-              onChangeText={(next) => {
-                setInput(next);
-                setProblem(null);
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="go"
-              onSubmitEditing={submit}
-              editable={!busy}
-              accessibilityLabel="Shop name, web address or your work email"
-            />
-            <MartText variant="meta" color={MART.inkMuted} style={{ marginLeft: SPACE.xs }}>
-              {typedHint(typed)}
-            </MartText>
-          </View>
-
-          {problem ? (
-            <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.problem}>
-              <Ionicons name="alert-circle-outline" size={18} color={MART.danger} />
-              <MartText variant="label" style={{ flex: 1 }}>
-                {problem}
-              </MartText>
-            </View>
-          ) : null}
-
-          {typed.kind === 'email' && emailShops?.email !== typed.email ? (
-            <Arrive index={0} reduced={reduced}>
-              <Choice icon="mail-outline" title="Find my shop" subtitle={typed.email} busy={opening === 'email'} disabled={busy} onPress={() => void openEmail(typed.email)} />
-            </Arrive>
-          ) : null}
-
-          {typed.kind === 'email' && emailShops?.email === typed.email ? (
-            <View style={{ gap: SPACE.sm }}>
-              <MartText variant="label" color={MART.inkMuted}>
-                This email works at {emailShops.hits.length} shops. Which one today?
-              </MartText>
-              {emailShops.hits.map((hit, index) => (
-                <Arrive key={hit.slug} index={index} reduced={reduced}>
-                  <Choice
-                    mark={<ShopMark name={hit.name} logoUrl={hit.logoUrl ?? null} />}
-                    title={hit.name}
-                    subtitle={hit.host ?? hit.slug}
-                    busy={opening === `hit:${hit.slug}`}
-                    disabled={busy}
-                    onPress={() => void openTyped(`hit:${hit.slug}`, hit.host ?? hit.slug)}
-                  />
-                </Arrive>
-              ))}
-            </View>
-          ) : null}
-
-          {typed.kind === 'address' ? (
-            <Arrive index={0} reduced={reduced}>
-              <Choice icon="globe-outline" title="Open this shop" subtitle={typed.host} busy={opening === 'address'} disabled={busy} onPress={() => void openTyped('address', typed.host)} />
-            </Arrive>
-          ) : null}
-
-          {typed.kind === 'name' ? (
-            <View style={{ gap: SPACE.sm }}>
-              {found.state === 'searching' ? <ActivityIndicator color={brand} style={{ paddingVertical: SPACE.md }} /> : null}
-              {found.state === 'trouble' ? (
-                <MartText variant="meta" color={MART.inkMuted}>
-                  {found.words}
-                </MartText>
-              ) : null}
-              {hits.map((hit, index) => (
-                <Arrive key={hit.slug} index={index} reduced={reduced}>
-                  <Choice
-                    mark={<ShopMark name={hit.name} logoUrl={hit.logoUrl ?? null} />}
-                    title={hit.name}
-                    subtitle={hit.host ?? hit.slug}
-                    busy={opening === `hit:${hit.slug}`}
-                    disabled={busy}
-                    onPress={() => void openTyped(`hit:${hit.slug}`, hit.host ?? hit.slug)}
-                  />
-                </Arrive>
-              ))}
-              {found.state === 'hits' && hits.length === 0 ? (
-                <MartText variant="meta" color={MART.inkMuted}>
-                  No shop by that name is listed. Try its web address or your work email.
-                </MartText>
-              ) : null}
-              {/* A shop the directory does not list can still be reached by its exact web name. It is
-                  offered only when the search found nothing: beside real matches, half a word is noise. */}
-              {typed.slug && found.state === 'hits' && hits.length === 0 ? (
-                <Arrive index={hits.length} reduced={reduced}>
-                  <Choice icon="link-outline" title={`Open “${typed.slug}”`} subtitle="As the shop’s exact web name" busy={opening === 'slug'} disabled={busy} onPress={() => void openTyped('slug', typed.slug as string)} />
-                </Arrive>
-              ) : null}
-            </View>
-          ) : null}
-        </Entrance>
-
-        <Entrance delay={200} style={styles.footer}>
-          <View style={styles.footerMark}>
-            <View style={[styles.footerDot, { backgroundColor: brand }]} />
-            <MartText variant="shelf" color={MART.inkQuiet}>
-              POWERED BY KIOSK
-            </MartText>
-          </View>
-        </Entrance>
-      </ScrollView>
-
-      {/* The shop's door: its name over its own colour, for the half second before the sign-in appears. */}
-      {door ? (
-        <Animated.View pointerEvents="auto" accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.door, { backgroundColor: brand, opacity: doorT }]}>
-          <Animated.View
-            style={{
-              alignItems: 'center',
-              gap: SPACE.lg,
-              transform: reduced ? [] : [{ scale: doorT.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
-            }}
+    <AuthFrame
+      name={appTitle}
+      icon="storefront-outline"
+      title={greeting}
+      subtitle="Which shop are you working at today?"
+      footerExtra={
+        onCreateShop && !firstTime ? (
+          <View style={styles.createShopWrap}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="New to Kiosk? Create your shop"
+            onPress={onCreateShop}
+            disabled={busy}
+            style={styles.createShop}
           >
-            <View style={[styles.doorPlaque, { backgroundColor: on.primary }]}>
-              <MartText variant="display" color={brand}>
-                {shopInitials(door.displayName)}
+            <View style={styles.createShopIcon}>
+              <Ionicons name="add" size={18} color={MART.fallbackPrimary} />
+            </View>
+            <View style={styles.choiceText}>
+              <MartText variant="label">New to Kiosk?</MartText>
+              <MartText variant="meta" color={MART.inkMuted} numberOfLines={1}>
+                Create your shop
               </MartText>
             </View>
-            <MartText variant="display" color={on.primary} style={{ textAlign: 'center' }} accessibilityRole="header">
-              {door.displayName}
-            </MartText>
-            <MartText variant="body" color={on.secondary}>
-              Opening the shop…
-            </MartText>
+            <Ionicons name="arrow-forward" size={18} color={MART.inkQuiet} />
+          </PressableScale>
+          </View>
+        ) : null
+      }
+      // The shop's door: its name over its own colour, for the half second before the sign-in appears.
+      overlay={
+        door ? (
+          <Animated.View pointerEvents="auto" accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.door, { backgroundColor: brand, opacity: doorT }]}>
+            <Animated.View
+              style={{
+                alignItems: 'center',
+                gap: SPACE.lg,
+                transform: reduced ? [] : [{ scale: doorT.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
+              }}
+            >
+              <View style={[styles.doorPlaque, { backgroundColor: on.primary }]}>
+                <MartText variant="display" color={brand}>
+                  {shopInitials(door.displayName)}
+                </MartText>
+              </View>
+              <MartText variant="display" color={on.primary} style={{ textAlign: 'center' }} accessibilityRole="header">
+                {door.displayName}
+              </MartText>
+              <MartText variant="body" color={on.secondary}>
+                Opening the shop…
+              </MartText>
+            </Animated.View>
           </Animated.View>
-        </Animated.View>
+        ) : null
+      }
+    >
+      {firstTime && typed.kind === 'empty' ? (
+        <Arrive index={0} reduced={reduced}>
+          <PressableScale
+            scaleTo={0.97}
+            accessibilityRole="button"
+            accessibilityLabel="New to Kiosk? Open your shop"
+            onPress={onCreateShop}
+            disabled={busy}
+            style={styles.hero}
+          >
+            <View style={styles.heroGlow} pointerEvents="none" />
+            <View style={styles.heroBadge}>
+              <Ionicons name="sparkles" size={13} color={MART.fallbackPrimary} />
+              <MartText variant="meta" color={MART.fallbackPrimary} style={styles.heroBadgeText}>
+                NEW TO KIOSK?
+              </MartText>
+            </View>
+            <MartText variant="display" color={MART.paperElevated} style={styles.heroTitle}>
+              Open your shop
+            </MartText>
+            <MartText variant="body" color="rgba(255,255,255,0.82)">
+              Three quick steps, right here on your phone.
+            </MartText>
+            <Breathe style={styles.heroCtaWrap}>
+              <View style={styles.heroCta}>
+                <MartText variant="label" color={MART.fallbackPrimary} style={styles.heroCtaText}>
+                  Let's go
+                </MartText>
+                <Ionicons name="arrow-forward" size={18} color={MART.fallbackPrimary} />
+              </View>
+            </Breathe>
+            <View style={styles.heroStore} pointerEvents="none">
+              <Ionicons name="storefront" size={86} color="rgba(255,255,255,0.12)" />
+            </View>
+          </PressableScale>
+        </Arrive>
       ) : null}
-    </Screen>
+
+      {firstTime && typed.kind === 'empty' ? (
+        <View style={styles.orRow}>
+          <View style={styles.orRule} />
+          <MartText variant="meta" color={MART.inkQuiet}>
+            or join a shop you work at
+          </MartText>
+          <View style={styles.orRule} />
+        </View>
+      ) : null}
+
+      {remembered.length > 0 && typed.kind === 'empty' ? (
+        <View style={{ gap: SPACE.sm }}>
+          <MartText variant="meta" color={MART.inkQuiet} style={styles.sectionLabel}>
+            ON THIS PHONE
+          </MartText>
+          {remembered.map((store, index) => (
+            <Arrive key={store.businessId} index={index} reduced={reduced}>
+              <Choice
+                mark={<ShopMark name={store.displayName} logoUrl={typeof store.branding?.logoUrl === 'string' ? store.branding.logoUrl : null} />}
+                title={store.displayName}
+                subtitle={store.host}
+                busy={opening === `known:${store.businessId}`}
+                disabled={busy}
+                onPress={() => void openRemembered(store)}
+              />
+            </Arrive>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={{ gap: SPACE.sm }}>
+        <Field
+          on="tile"
+          label={remembered.length > 0 && typed.kind === 'empty' ? 'Or find another shop' : 'Find your shop'}
+          icon={typed.kind === 'email' || typed.kind === 'email_started' ? 'mail-outline' : typed.kind === 'address' ? 'globe-outline' : 'search-outline'}
+          placeholder="Shop name, web address or email"
+          value={input}
+          onChangeText={(next) => {
+            setInput(next);
+            setProblem(null);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          editable={!busy}
+          accessibilityLabel="Shop name, web address or your work email"
+        />
+        <MartText variant="meta" color={MART.inkMuted} style={{ marginLeft: SPACE.xs }}>
+          {typedHint(typed)}
+        </MartText>
+      </View>
+
+      {problem ? <AuthMessage tone="problem">{problem}</AuthMessage> : null}
+
+      {typed.kind === 'email' && emailShops?.email !== typed.email ? (
+        <Arrive index={0} reduced={reduced}>
+          <Choice icon="mail-outline" title="Find my shop" subtitle={typed.email} busy={opening === 'email'} disabled={busy} onPress={() => void openEmail(typed.email)} />
+        </Arrive>
+      ) : null}
+
+      {typed.kind === 'email' && emailShops?.email === typed.email ? (
+        <View style={{ gap: SPACE.sm }}>
+          <MartText variant="label" color={MART.inkMuted}>
+            This email works at {emailShops.hits.length} shops. Which one today?
+          </MartText>
+          {emailShops.hits.map((hit, index) => (
+            <Arrive key={hit.slug} index={index} reduced={reduced}>
+              <Choice
+                mark={<ShopMark name={hit.name} logoUrl={hit.logoUrl ?? null} />}
+                title={hit.name}
+                subtitle={hit.host ?? hit.slug}
+                busy={opening === `hit:${hit.slug}`}
+                disabled={busy}
+                onPress={() => void openTyped(`hit:${hit.slug}`, hit.host ?? hit.slug)}
+              />
+            </Arrive>
+          ))}
+        </View>
+      ) : null}
+
+      {typed.kind === 'address' ? (
+        <Arrive index={0} reduced={reduced}>
+          <Choice icon="globe-outline" title="Open this shop" subtitle={typed.host} busy={opening === 'address'} disabled={busy} onPress={() => void openTyped('address', typed.host)} />
+        </Arrive>
+      ) : null}
+
+      {typed.kind === 'name' ? (
+        <View style={{ gap: SPACE.sm }}>
+          {found.state === 'searching' ? <ActivityIndicator color={brand} style={{ paddingVertical: SPACE.md }} /> : null}
+          {found.state === 'trouble' ? (
+            <MartText variant="meta" color={MART.inkMuted}>
+              {found.words}
+            </MartText>
+          ) : null}
+          {hits.map((hit, index) => (
+            <Arrive key={hit.slug} index={index} reduced={reduced}>
+              <Choice
+                mark={<ShopMark name={hit.name} logoUrl={hit.logoUrl ?? null} />}
+                title={hit.name}
+                subtitle={hit.host ?? hit.slug}
+                busy={opening === `hit:${hit.slug}`}
+                disabled={busy}
+                onPress={() => void openTyped(`hit:${hit.slug}`, hit.host ?? hit.slug)}
+              />
+            </Arrive>
+          ))}
+          {found.state === 'hits' && hits.length === 0 ? (
+            <MartText variant="meta" color={MART.inkMuted}>
+              No shop by that name is listed. Try its web address or your work email.
+            </MartText>
+          ) : null}
+          {/* A shop the directory does not list can still be reached by its exact web name. It is
+              offered only when the search found nothing: beside real matches, half a word is noise. */}
+          {typed.slug && found.state === 'hits' && hits.length === 0 ? (
+            <Arrive index={hits.length} reduced={reduced}>
+              <Choice icon="link-outline" title={`Open “${typed.slug}”`} subtitle="As the shop’s exact web name" busy={opening === 'slug'} disabled={busy} onPress={() => void openTyped('slug', typed.slug as string)} />
+            </Arrive>
+          ) : null}
+        </View>
+      ) : null}
+    </AuthFrame>
   );
 }
-
-const EDGE = SPACE.xxl; // 28 — a calmer page inset than the 20 gutter for the auth screens.
 
 const styles = brandSheet(() => StyleSheet.create({
   mark: { borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: tint(MART.fallbackPrimary, 0.1) },
@@ -491,136 +533,84 @@ const styles = brandSheet(() => StyleSheet.create({
     alignItems: 'center',
     gap: SPACE.md,
     minHeight: 64,
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: MART.paper,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: MART.paperElevated,
     borderWidth: 1,
     borderColor: MART.border,
   },
-  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, padding: SPACE.md, borderRadius: RADIUS.md, backgroundColor: MART.dangerSurface },
-  door: { alignItems: 'center', justifyContent: 'center', padding: SPACE.xxl },
-  doorPlaque: { width: 96, height: 96, borderRadius: RADIUS.lg, alignItems: 'center', justifyContent: 'center' },
-  // No page padding: the header and the card span full width and set their own EDGE inset, so their
-  // content shares one left line.
-  container: {
-    paddingHorizontal: 0,
-    paddingBottom: SPACE.lg,
-  },
-  form: { flexGrow: 1 },
-  pass: {
-    paddingHorizontal: EDGE,
-    // Clears the status bar on both platforms: an iPhone's Dynamic Island needs far more room than Android's bar.
-    paddingTop: Platform.select({ ios: 72, android: 40, default: 72 }),
-    paddingBottom: SPACE.xxxl,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    gap: SPACE.xs,
+  choiceText: { flex: 1, minWidth: 0, gap: 2 },
+  sectionLabel: { letterSpacing: 0.8, marginLeft: SPACE.xs },
+  createShopWrap: { alignSelf: 'stretch' },
+  hero: {
     overflow: 'hidden',
+    gap: SPACE.sm,
+    padding: SPACE.xl,
+    borderRadius: RADIUS.xl,
+    backgroundColor: MART.fallbackPrimary,
     shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
-  orb: {
+  heroGlow: {
     position: 'absolute',
+    width: 220,
+    height: 220,
     borderRadius: 999,
+    top: -90,
+    right: -70,
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
-  orbOne: { width: 180, height: 180, top: -70, right: -50 },
-  orbTwo: { width: 110, height: 110, top: 40, right: 60 },
-  glow: {
-    position: 'absolute',
-    width: 320,
-    height: 320,
-    borderRadius: 999,
-    top: -160,
-    left: -80,
-    opacity: 0.5,
-  },
-  // The plaque: a cream card the monogram is struck into, like a shop's nameplate.
-  plaque: {
-    width: 52,
-    height: 52,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: MART.ink,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  plaqueMark: { letterSpacing: -0.5 },
-  passNames: { flex: 1, gap: 2 },
-  passTop: {
+  heroStore: { position: 'absolute', right: -6, bottom: -10 },
+  heroBadge: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.md,
-    marginBottom: SPACE.lg,
-  },
-  passMark: {
-    width: 44,
-    height: 44,
+    gap: 4,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 3,
     borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  passMonogram: {
-    ...TYPE.label,
-    fontFamily: FONT.black,
-    fontWeight: WEIGHT.black,
-  },
-  passEyebrow: { letterSpacing: 1.4, opacity: 0.85 },
-  passTitle: { letterSpacing: -1.2 },
-  passHint: { marginTop: SPACE.xs, maxWidth: 300 },
-  formBody: {
-    // card inset 16 + inner padding 12 = 28, so card content aligns with the header's EDGE (28).
-    gap: SPACE.lg,
-    marginTop: -32,
-    marginHorizontal: SPACE.lg,
-    paddingHorizontal: SPACE.md,
-    paddingTop: SPACE.xl,
-    paddingBottom: SPACE.xl,
     backgroundColor: MART.paperElevated,
-    borderRadius: RADIUS.xl,
-    shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
-  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACE.sm },
-  cardFoot: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, marginTop: SPACE.xs },
-  footDot: { width: 6, height: 6, borderRadius: 999, marginTop: 6 },
-  footText: { flex: 1, lineHeight: 17 },
-  submit: {
-    marginTop: SPACE.sm,
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  footer: {
-    marginTop: 'auto',
-    paddingTop: SPACE.xxl,
-    paddingHorizontal: SPACE.lg,
-    alignItems: 'center',
-    gap: SPACE.lg,
-  },
-  footerText: {
-    textAlign: 'center',
-    maxWidth: 300,
-  },
-  footerMark: {
+  heroBadgeText: { letterSpacing: 0.8, fontWeight: '700' },
+  heroTitle: { marginTop: SPACE.xs },
+  heroCtaWrap: { alignSelf: 'flex-start', marginTop: SPACE.sm },
+  heroCta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.sm,
+    minHeight: 46,
+    paddingHorizontal: SPACE.xl,
+    borderRadius: RADIUS.pill,
+    backgroundColor: MART.paperElevated,
   },
-  footerDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
+  heroCtaText: { fontSize: 15 },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: MART.borderStrong },
+  createShop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    minHeight: 60,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: tint(MART.fallbackPrimary, 0.35),
+    backgroundColor: tint(MART.fallbackPrimary, 0.04),
   },
+  createShopIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tint(MART.fallbackPrimary, 0.1),
+  },
+  door: { alignItems: 'center', justifyContent: 'center', padding: SPACE.xxl },
+  doorPlaque: { width: 96, height: 96, borderRadius: RADIUS.lg, alignItems: 'center', justifyContent: 'center' },
 }));

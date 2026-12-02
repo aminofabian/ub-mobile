@@ -543,7 +543,7 @@ type ShelfTileItem = {
  * Retail POS product tile: compact media, strong name/price, −/qty/+, clear selected vs out-of-stock.
  * Selection = brand border + check + stepper count. Stock = quiet “Out” under the price — never the same mark.
  */
-declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabled, columns, nameLines, frame, flip, }: {
+declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabled, columns, nameLines, frame, flip, sellWhenOut, }: {
     item: ShelfTileItem;
     onPress: () => void;
     onAdd?: () => void;
@@ -566,6 +566,11 @@ declare function ShelfTile({ item, onPress, onAdd, onRemove, onPressRect, disabl
      * selling face.
      */
     flip?: boolean;
+    /**
+     * The shop sells from an empty shelf. An out-of-stock card then looks like any other, and says it is out only on
+     * its back (or on its face, undimmed, when it cannot turn).
+     */
+    sellWhenOut?: boolean;
 }): react_jsx_runtime.JSX.Element;
 
 interface AuthState {
@@ -693,6 +698,11 @@ type Props$2 = {
      * Let a card turn over for a closer look (cards only). The turn is its own control; + and − still change the basket.
      */
     flipCards?: boolean;
+    /**
+     * The shop sells from an empty shelf (`inventory.stockLevels.allowNegativeStock`). Out-of-stock cards are then not
+     * dimmed, and say they are out on their back instead of their face.
+     */
+    sellWhenOut?: boolean;
     /** How many of each product are already in the basket, by item id. Cards show the count. */
     inBasket?: Record<string, number>;
     /** Bump this to put the cursor in the search field (the header's "Add item"). */
@@ -723,7 +733,7 @@ type Props$2 = {
  * Finds items by name, code or barcode and hands the one that was tapped or scanned to `onPick`. It reads the shop's
  * items as they are now: a failed read is said to be one, never shown as "no items".
  */
-declare function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters, initialFilter, idle, continuous, scanNote, scanTone, placeholder, cards, columns, nameLines, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards, focusSignal, showFilter, showAdd, accent, }: Props$2): react_jsx_runtime.JSX.Element;
+declare function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters, initialFilter, idle, continuous, scanNote, scanTone, placeholder, cards, columns, nameLines, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards, sellWhenOut, focusSignal, showFilter, showAdd, accent, }: Props$2): react_jsx_runtime.JSX.Element;
 
 /**
  * The server calls that read an item and change its stock, each with a limit on how long the app waits. A change is
@@ -761,6 +771,8 @@ interface TenantEntryScreenProps {
     baseURL: string;
     appTitle: string;
     onTenantResolved: (tenant: TenantContext) => void;
+    /** Offered to someone with no shop yet: open a new one here (the Admin app, which owners use). */
+    onCreateShop?: () => void;
 }
 /**
  * The way into a shop, for staff. One box takes whatever the person happens to know: the shop's name, its web address,
@@ -772,7 +784,7 @@ interface TenantEntryScreenProps {
  * shop opens its name fills the screen for half a second before the sign-in takes over, so the person sees which shop
  * they walked into. This screen is seen rarely, which is what earns it that moment.
  */
-declare function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }: TenantEntryScreenProps): react_jsx_runtime.JSX.Element;
+declare function TenantEntryScreen({ baseURL, appTitle, onTenantResolved, onCreateShop }: TenantEntryScreenProps): react_jsx_runtime.JSX.Element;
 
 interface PinLoginScreenProps {
     baseURL: string;
@@ -907,6 +919,11 @@ interface StaffShellProps {
      * off, with no PIN and no shop search. Signing out still clears it.
      */
     rememberSession?: boolean;
+    /**
+     * Someone with no shop yet may open one from the store screen and become its owner (the Admin app). The till, the
+     * counter and the back room do not offer it: their people join a shop that already exists.
+     */
+    allowShopSignUp?: boolean;
     children: (session: StaffSession) => React.ReactNode;
 }
 /**
@@ -914,7 +931,7 @@ interface StaffShellProps {
  * person is from the server, check the app fits them, work out the branch, and only then open the app.
  * The four apps used to carry their own copy of this; they now render their screens inside it.
  */
-declare function StaffShell({ app, alsoFits, baseURL, allowPassword, isTill, exportUnsent, onRemoved, renderScanner, rememberSession, children }: StaffShellProps): react_jsx_runtime.JSX.Element;
+declare function StaffShell({ app, alsoFits, baseURL, allowPassword, isTill, exportUnsent, onRemoved, renderScanner, rememberSession, allowShopSignUp, children }: StaffShellProps): react_jsx_runtime.JSX.Element;
 
 /**
  * An amount of money, split into the parts a screen sets differently.

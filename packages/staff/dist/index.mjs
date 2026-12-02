@@ -890,9 +890,30 @@ function TicketTag({ label, tone = "quiet" }) {
 }
 function WaveEdge() {
   const [width, setWidth] = useState2(0);
-  const step = 26;
-  const count = width > 0 ? Math.ceil((width + 14) / step) + 1 : 0;
-  return /* @__PURE__ */ jsx5(View5, { pointerEvents: "none", onLayout: (event) => setWidth(event.nativeEvent.layout.width), style: styles5.wave, children: Array.from({ length: count }, (_, index) => /* @__PURE__ */ jsx5(View5, { style: [styles5.bump, { left: index * step - 6 }] }, index)) });
+  const sag = Math.min(18, Math.max(7, width * 0.08));
+  const radius = width > 0 ? width * width / (8 * sag) + sag / 2 : 0;
+  return /* @__PURE__ */ jsx5(
+    View5,
+    {
+      pointerEvents: "none",
+      onLayout: (event) => setWidth(event.nativeEvent.layout.width),
+      style: [styles5.wave, { top: -sag, height: sag * 2 }],
+      children: width > 0 ? /* @__PURE__ */ jsx5(
+        View5,
+        {
+          style: [
+            styles5.curve,
+            {
+              width: radius * 2,
+              height: radius * 2,
+              borderRadius: radius,
+              left: width / 2 - radius
+            }
+          ]
+        }
+      ) : null
+    }
+  );
 }
 function TicketCard({
   title,
@@ -971,15 +992,8 @@ var styles5 = brandSheet(() => StyleSheet7.create({
   titleDense: { fontFamily: FONT.semibold, fontSize: 15, lineHeight: 19, letterSpacing: -0.2 },
   right: { paddingTop: 1 },
   stub: { backgroundColor: MART.paperElevated },
-  wave: { position: "absolute", top: -10, left: 0, right: 0, height: 20 },
-  bump: {
-    position: "absolute",
-    top: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: MART.paperElevated
-  },
+  wave: { position: "absolute", left: 0, right: 0, overflow: "visible" },
+  curve: { position: "absolute", top: 0, backgroundColor: MART.paperElevated },
   body: { padding: SPACE.md, paddingTop: SPACE.lg, gap: SPACE.sm },
   bodyDense: { padding: SPACE.sm, paddingTop: SPACE.md, gap: SPACE.xs },
   tag: {
@@ -1231,7 +1245,17 @@ import { AccessibilityInfo, Animated as Animated3, Easing as Easing3, Image as I
 import { Ionicons as Ionicons4 } from "@expo/vector-icons";
 import { formatQty } from "@kiosk/core";
 import { brandSheet as brandSheet3 } from "@kiosk/ui";
+
+// src/lib/out-of-stock-look.ts
+function outOfStockLook(input) {
+  if (!input.out) return { dim: false, onFront: false };
+  if (!input.sellWhenOut) return { dim: true, onFront: true };
+  return { dim: false, onFront: !input.flip };
+}
+
+// src/components/ShelfTile.tsx
 import { Fragment as Fragment3, jsx as jsx9, jsxs as jsxs7 } from "react/jsx-runtime";
+var BACK_HEAD_MIN = 64;
 function initialsOf(name) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
@@ -1268,7 +1292,8 @@ function ShelfTile({
   columns = 3,
   nameLines = 2,
   frame = "grid",
-  flip = false
+  flip = false,
+  sellWhenOut = false
 }) {
   const press = useRef3(new Animated3.Value(0)).current;
   const pressScale = useRef3(press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] })).current;
@@ -1296,6 +1321,7 @@ function ShelfTile({
     }).start();
   };
   const out = item.onHandUnits !== null && item.onHandUnits <= 0;
+  const look = outOfStockLook({ out, sellWhenOut, flip });
   const count = item.inBasket ?? 0;
   const selected = count > 0;
   const accent = zoneFor(item.name);
@@ -1379,22 +1405,22 @@ function ShelfTile({
           selected ? `${count} in basket` : null
         ].filter(Boolean).join(", "),
         children: [
-          /* @__PURE__ */ jsx9(View9, { style: poster ? void 0 : styles9.wellPad, children: /* @__PURE__ */ jsxs7(View9, { style: [poster ? styles9.poster : styles9.well, { backgroundColor: tint(accent, out ? 0.08 : 0.12) }], children: [
+          /* @__PURE__ */ jsx9(View9, { style: poster ? void 0 : styles9.wellPad, children: /* @__PURE__ */ jsxs7(View9, { style: [poster ? styles9.poster : styles9.well, { backgroundColor: tint(accent, look.dim ? 0.08 : 0.12) }], children: [
             photo && !photoFailed ? /* @__PURE__ */ jsx9(
               Image2,
               {
                 source: { uri: photo },
-                style: [styles9.image, out && styles9.imageOut],
+                style: [styles9.image, look.dim && styles9.imageOut],
                 resizeMode: "cover",
                 onError: () => setPhotoFailed(true)
               }
-            ) : /* @__PURE__ */ jsx9(MartText, { variant: poster ? "title" : "label", color: tint(MART.ink, out ? 0.28 : 0.5), style: styles9.mark, children: initialsOf(item.name) }),
+            ) : /* @__PURE__ */ jsx9(MartText, { variant: poster ? "title" : "label", color: tint(MART.ink, look.dim ? 0.28 : 0.5), style: styles9.mark, children: initialsOf(item.name) }),
             selected ? /* @__PURE__ */ jsx9(View9, { style: styles9.check, accessibilityElementsHidden: true, children: /* @__PURE__ */ jsx9(Ionicons4, { name: "checkmark", size: 12, color: onFill(MART.fallbackPrimary).primary }) }) : null
           ] }) }),
           /* @__PURE__ */ jsxs7(View9, { style: styles9.info, children: [
             /* @__PURE__ */ jsx9(MartText, { variant: "heading", ...nameLines > 0 ? { numberOfLines: nameLines } : {}, style: [styles9.name, poster && styles9.namePoster, frame === "rail" && styles9.nameRail], children: item.name }),
             item.priceCents === null ? /* @__PURE__ */ jsx9(MartText, { variant: "price", color: MART.inkQuiet, style: styles9.price, children: "No price" }) : /* @__PURE__ */ jsx9(Money, { cents: item.priceCents, color: MART.ink, style: styles9.price }),
-            out ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: MART.danger, style: styles9.stockOut, children: "Out of stock" }) : item.weighed && item.onHandUnits === null ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: MART.inkQuiet, style: styles9.stock, children: "by weight" }) : /* @__PURE__ */ jsx9(View9, { style: styles9.stockSpacer })
+            look.onFront ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: MART.danger, style: styles9.stockOut, children: "Out of stock" }) : item.weighed && item.onHandUnits === null ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: MART.inkQuiet, style: styles9.stock, children: "by weight" }) : /* @__PURE__ */ jsx9(View9, { style: styles9.stockSpacer })
           ] })
         ]
       }
@@ -1528,19 +1554,44 @@ function WaveBackdrop({ hairline, wash }) {
   ] });
 }
 function WaveRule({ color }) {
-  return /* @__PURE__ */ jsx9(View9, { pointerEvents: "none", style: styles9.waveRule, children: [0, 1, 2, 3].map((index) => /* @__PURE__ */ jsx9(
+  const count = 11;
+  return /* @__PURE__ */ jsx9(View9, { pointerEvents: "none", style: styles9.waveRule, children: Array.from({ length: count }, (_, index) => {
+    const t = index / (count - 1);
+    return /* @__PURE__ */ jsx9(
+      View9,
+      {
+        style: [
+          styles9.waveSeg,
+          {
+            backgroundColor: color,
+            transform: [
+              { translateY: Math.sin(t * Math.PI * 2) * 2 },
+              { rotate: `${Math.cos(t * Math.PI * 2) * 16}deg` }
+            ]
+          }
+        ]
+      },
+      index
+    );
+  }) });
+}
+function TicketCurve({ width }) {
+  const sag = Math.min(18, Math.max(7, width * 0.08));
+  const radius = width * width / (8 * sag) + sag / 2;
+  return /* @__PURE__ */ jsx9(View9, { pointerEvents: "none", style: [styles9.ticketCurveWrap, { top: -sag, height: sag * 2 }], children: /* @__PURE__ */ jsx9(
     View9,
     {
       style: [
-        styles9.waveSeg,
+        styles9.ticketCurve,
         {
-          backgroundColor: color,
-          transform: [{ translateY: index % 2 === 0 ? 1 : -1 }, { rotate: index % 2 === 0 ? "-10deg" : "10deg" }]
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
+          left: width / 2 - radius
         }
       ]
-    },
-    index
-  )) });
+    }
+  ) });
 }
 function TileBack({
   item,
@@ -1553,145 +1604,159 @@ function TileBack({
   photo
 }) {
   const on = onFill(MART.fallbackPrimary);
+  const [size, setSize] = useState4({ width: 0, height: 0 });
+  const width = size.width;
   const facts = shelfFacts(item);
   const manner = mannerOf(item);
-  const sku = item.sku?.trim() || null;
-  const barcode = item.barcode?.trim() || null;
   const stock = item.onHandUnits;
   const out = stock !== null && stock <= 0;
   const count = item.inBasket ?? 0;
   const selected = count > 0;
-  const codeLines = (sku ? 1 : 0) + (barcode ? 1 : 0);
-  const codesH = codeLines === 0 ? 0 : 12 + codeLines * 18;
-  const offerH = 54 + (manner ? 16 : 0);
+  const offerH = 30 + (stock !== null ? 24 : 0) + (manner ? 16 : 0);
   const stepH = 46;
+  const fullCodeLines = (item.sku?.trim() ? 1 : 0) + (item.barcode?.trim() ? 1 : 0);
+  const fullCodesH = fullCodeLines === 0 ? 0 : 12 + fullCodeLines * 18;
+  const compact = size.height > 0 && size.height - (fullCodesH + offerH + stepH) < BACK_HEAD_MIN;
+  const sku = compact ? null : item.sku?.trim() || null;
+  const barcode = compact ? null : item.barcode?.trim() || null;
+  const codesH = compact ? 0 : fullCodesH;
   const foot = codesH + offerH + stepH;
   const footerH = codesH + stepH + 10;
-  return /* @__PURE__ */ jsxs7(View9, { style: [styles9.backFill, { backgroundColor: MART.fallbackPrimary }], children: [
-    /* @__PURE__ */ jsx9(WaveBackdrop, { hairline: on.hairline, wash: on.wash }),
-    /* @__PURE__ */ jsx9(View9, { pointerEvents: "none", style: [styles9.ticketFoot, { height: footerH }], children: /* @__PURE__ */ jsx9(View9, { style: styles9.ticketWave, children: Array.from({ length: 24 }, (_, index) => /* @__PURE__ */ jsx9(View9, { style: [styles9.ticketBump, { left: index * 14 - 6 }] }, index)) }) }),
-    /* @__PURE__ */ jsx9(
-      ScrollView,
-      {
-        style: [styles9.backScrollView, { bottom: foot }],
-        contentContainerStyle: styles9.backBody,
-        showsVerticalScrollIndicator: false,
-        bounces: false,
-        nestedScrollEnabled: true,
-        children: /* @__PURE__ */ jsxs7(
+  return /* @__PURE__ */ jsxs7(
+    View9,
+    {
+      style: [styles9.backFill, { backgroundColor: MART.fallbackPrimary }],
+      onLayout: (event) => {
+        const { width: w, height: h } = event.nativeEvent.layout;
+        setSize((was) => was.width === w && was.height === h ? was : { width: w, height: h });
+      },
+      children: [
+        /* @__PURE__ */ jsx9(WaveBackdrop, { hairline: on.hairline, wash: on.wash }),
+        /* @__PURE__ */ jsx9(View9, { pointerEvents: "none", style: [styles9.ticketFoot, { height: footerH }], children: width > 0 ? /* @__PURE__ */ jsx9(TicketCurve, { width }) : null }),
+        /* @__PURE__ */ jsx9(
+          ScrollView,
+          {
+            style: [styles9.backScrollView, { bottom: foot }],
+            contentContainerStyle: styles9.backBody,
+            showsVerticalScrollIndicator: false,
+            bounces: false,
+            nestedScrollEnabled: true,
+            children: /* @__PURE__ */ jsxs7(
+              Pressable4,
+              {
+                onPress: onTurn,
+                disabled,
+                accessibilityRole: "button",
+                accessibilityLabel: [
+                  item.name,
+                  item.priceCents === null ? "no price" : money(item.priceCents),
+                  ...facts.map((fact) => `${fact.label}: ${fact.value}`),
+                  manner,
+                  "Turn back"
+                ].filter(Boolean).join(". "),
+                children: [
+                  /* @__PURE__ */ jsxs7(View9, { style: styles9.backTop, children: [
+                    /* @__PURE__ */ jsx9(View9, { style: [styles9.turn, styles9.turnOnBrand, { backgroundColor: on.wash, borderColor: on.hairline }], children: /* @__PURE__ */ jsx9(Ionicons4, { name: "close", size: 16, color: on.primary }) }),
+                    /* @__PURE__ */ jsx9(View9, { style: { flex: 1 } }),
+                    stamp && !compact ? /* @__PURE__ */ jsx9(View9, { style: [styles9.stamp, { borderColor: on.hairline, backgroundColor: on.wash }], children: photo ? /* @__PURE__ */ jsx9(Image2, { source: { uri: photo }, style: styles9.image, resizeMode: "cover" }) : /* @__PURE__ */ jsx9(MartText, { variant: "label", color: on.primary, children: initialsOf(item.name) }) }) : null
+                  ] }),
+                  /* @__PURE__ */ jsx9(MartText, { variant: "heading", color: on.primary, style: [styles9.backName, (dense || compact) && styles9.backNameDense], children: item.name }),
+                  /* @__PURE__ */ jsx9(WaveRule, { color: on.hairline })
+                ]
+              }
+            )
+          }
+        ),
+        /* @__PURE__ */ jsxs7(Pressable4, { onPress: onTurn, disabled, style: [styles9.backOffer, { bottom: codesH + stepH }], children: [
+          item.priceCents === null ? /* @__PURE__ */ jsx9(MartText, { variant: "price", color: on.secondary, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6, style: styles9.backPrice, children: "No price" }) : /* @__PURE__ */ jsx9(
+            Money,
+            {
+              cents: item.priceCents,
+              variant: "price",
+              color: on.primary,
+              numberOfLines: 1,
+              adjustsFontSizeToFit: true,
+              minimumFontScale: 0.6,
+              style: styles9.backPrice
+            }
+          ),
+          manner ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: on.secondary, numberOfLines: 1, children: manner }) : null,
+          stock !== null ? /* @__PURE__ */ jsxs7(
+            View9,
+            {
+              style: [
+                styles9.stockChip,
+                out ? styles9.stockChipOut : { backgroundColor: on.wash, borderColor: on.hairline }
+              ],
+              children: [
+                /* @__PURE__ */ jsx9(
+                  Ionicons4,
+                  {
+                    name: out ? "alert-circle" : "checkmark-circle",
+                    size: 10,
+                    color: out ? MART.danger : on.primary
+                  }
+                ),
+                /* @__PURE__ */ jsx9(
+                  MartText,
+                  {
+                    variant: "meta",
+                    color: out ? MART.danger : on.primary,
+                    numberOfLines: 1,
+                    adjustsFontSizeToFit: true,
+                    minimumFontScale: 0.7,
+                    style: styles9.stockChipText,
+                    children: out ? "Out of stock" : `${formatQty(stock)} on hand`
+                  }
+                )
+              ]
+            }
+          ) : null
+        ] }),
+        sku || barcode ? /* @__PURE__ */ jsxs7(
           Pressable4,
           {
             onPress: onTurn,
             disabled,
             accessibilityRole: "button",
-            accessibilityLabel: [
-              item.name,
-              item.priceCents === null ? "no price" : money(item.priceCents),
-              ...facts.map((fact) => `${fact.label}: ${fact.value}`),
-              manner,
-              "Turn back"
-            ].filter(Boolean).join(". "),
+            accessibilityLabel: "Turn back",
+            style: [styles9.record, { bottom: stepH }],
             children: [
-              /* @__PURE__ */ jsxs7(View9, { style: styles9.backTop, children: [
-                /* @__PURE__ */ jsx9(View9, { style: [styles9.turn, styles9.turnOnBrand, { backgroundColor: on.wash, borderColor: on.hairline }], children: /* @__PURE__ */ jsx9(Ionicons4, { name: "close", size: 16, color: on.primary }) }),
-                /* @__PURE__ */ jsx9(View9, { style: { flex: 1 } }),
-                stamp ? /* @__PURE__ */ jsx9(View9, { style: [styles9.stamp, { borderColor: on.hairline, backgroundColor: on.wash }], children: photo ? /* @__PURE__ */ jsx9(Image2, { source: { uri: photo }, style: styles9.image, resizeMode: "cover" }) : /* @__PURE__ */ jsx9(MartText, { variant: "label", color: on.primary, children: initialsOf(item.name) }) }) : null
-              ] }),
-              /* @__PURE__ */ jsx9(MartText, { variant: "heading", color: on.primary, style: [styles9.backName, dense && styles9.backNameDense], children: item.name }),
-              /* @__PURE__ */ jsx9(WaveRule, { color: on.hairline })
+              sku ? /* @__PURE__ */ jsx9(MartText, { variant: "label", color: MART.ink, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.55, style: styles9.codeLine, children: `SKU ${sku}` }) : null,
+              barcode ? /* @__PURE__ */ jsx9(MartText, { variant: "label", color: MART.inkMuted, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, style: styles9.codeLine, children: barcode }) : null
             ]
           }
-        )
-      }
-    ),
-    /* @__PURE__ */ jsxs7(Pressable4, { onPress: onTurn, disabled, style: [styles9.backOffer, { bottom: codesH + stepH }], children: [
-      item.priceCents === null ? /* @__PURE__ */ jsx9(MartText, { variant: "price", color: on.secondary, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6, style: styles9.backPrice, children: "No price" }) : /* @__PURE__ */ jsx9(
-        Money,
-        {
-          cents: item.priceCents,
-          variant: "price",
-          color: on.primary,
-          numberOfLines: 1,
-          adjustsFontSizeToFit: true,
-          minimumFontScale: 0.6,
-          style: styles9.backPrice
-        }
-      ),
-      manner ? /* @__PURE__ */ jsx9(MartText, { variant: "meta", color: on.secondary, numberOfLines: 1, children: manner }) : null,
-      stock !== null ? /* @__PURE__ */ jsxs7(
-        View9,
-        {
-          style: [
-            styles9.stockChip,
-            out ? styles9.stockChipOut : { backgroundColor: on.wash, borderColor: on.hairline }
-          ],
-          children: [
-            /* @__PURE__ */ jsx9(
-              Ionicons4,
-              {
-                name: out ? "alert-circle" : "checkmark-circle",
-                size: 10,
-                color: out ? MART.danger : on.primary
-              }
-            ),
-            /* @__PURE__ */ jsx9(
-              MartText,
-              {
-                variant: "meta",
-                color: out ? MART.danger : on.primary,
-                numberOfLines: 1,
-                adjustsFontSizeToFit: true,
-                minimumFontScale: 0.7,
-                style: styles9.stockChipText,
-                children: out ? "Out of stock" : `${formatQty(stock)} on hand`
-              }
-            )
-          ]
-        }
-      ) : null
-    ] }),
-    sku || barcode ? /* @__PURE__ */ jsxs7(
-      Pressable4,
-      {
-        onPress: onTurn,
-        disabled,
-        accessibilityRole: "button",
-        accessibilityLabel: "Turn back",
-        style: [styles9.record, { bottom: stepH }],
-        children: [
-          sku ? /* @__PURE__ */ jsx9(MartText, { variant: "label", color: MART.ink, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.55, style: styles9.codeLine, children: `SKU ${sku}` }) : null,
-          barcode ? /* @__PURE__ */ jsx9(MartText, { variant: "label", color: MART.inkMuted, numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, style: styles9.codeLine, children: barcode }) : null
-        ]
-      }
-    ) : null,
-    /* @__PURE__ */ jsxs7(View9, { style: [styles9.stepper, styles9.backStepper, selected && styles9.backStepperOn, { bottom: SPACE.sm }], children: [
-      /* @__PURE__ */ jsx9(
-        Pressable4,
-        {
-          onPress: onRemove,
-          disabled: disabled || !selected || !onRemove,
-          hitSlop: 4,
-          accessibilityRole: "button",
-          accessibilityLabel: selected ? `One fewer ${item.name}` : void 0,
-          style: ({ pressed }) => [styles9.stepHit, (!selected || !onRemove) && styles9.stepDim, pressed && styles9.stepPressed],
-          children: /* @__PURE__ */ jsx9(Ionicons4, { name: "remove", size: 16, color: selected && onRemove ? MART.ink : MART.inkQuiet })
-        }
-      ),
-      /* @__PURE__ */ jsx9(MartText, { variant: "heading", color: MART.ink, style: styles9.stepCount, children: count }),
-      /* @__PURE__ */ jsx9(
-        Pressable4,
-        {
-          onPress: onAdd,
-          disabled,
-          hitSlop: 4,
-          accessibilityRole: "button",
-          accessibilityLabel: `Add ${item.name}`,
-          style: ({ pressed }) => [styles9.stepPlus, { backgroundColor: MART.fallbackPrimary }, pressed && styles9.stepPressed],
-          children: /* @__PURE__ */ jsx9(Ionicons4, { name: "add", size: 16, color: onFill(MART.fallbackPrimary).primary })
-        }
-      )
-    ] })
-  ] });
+        ) : null,
+        /* @__PURE__ */ jsxs7(View9, { style: [styles9.stepper, styles9.backStepper, selected && styles9.backStepperOn, { bottom: SPACE.sm }], children: [
+          /* @__PURE__ */ jsx9(
+            Pressable4,
+            {
+              onPress: onRemove,
+              disabled: disabled || !selected || !onRemove,
+              hitSlop: 4,
+              accessibilityRole: "button",
+              accessibilityLabel: selected ? `One fewer ${item.name}` : void 0,
+              style: ({ pressed }) => [styles9.stepHit, (!selected || !onRemove) && styles9.stepDim, pressed && styles9.stepPressed],
+              children: /* @__PURE__ */ jsx9(Ionicons4, { name: "remove", size: 16, color: selected && onRemove ? MART.ink : MART.inkQuiet })
+            }
+          ),
+          /* @__PURE__ */ jsx9(MartText, { variant: "heading", color: MART.ink, style: styles9.stepCount, children: count }),
+          /* @__PURE__ */ jsx9(
+            Pressable4,
+            {
+              onPress: onAdd,
+              disabled,
+              hitSlop: 4,
+              accessibilityRole: "button",
+              accessibilityLabel: `Add ${item.name}`,
+              style: ({ pressed }) => [styles9.stepPlus, { backgroundColor: MART.fallbackPrimary }, pressed && styles9.stepPressed],
+              children: /* @__PURE__ */ jsx9(Ionicons4, { name: "add", size: 16, color: onFill(MART.fallbackPrimary).primary })
+            }
+          )
+        ] })
+      ]
+    }
+  );
 }
 var EASE_TURN = Easing3.bezier(0.77, 0, 0.175, 1);
 var FLIP_MS = 280;
@@ -1793,8 +1858,8 @@ var styles9 = brandSheet3(() => StyleSheet11.create({
   waveArcA: { right: -150, top: 30, width: 244, height: 164, borderRadius: 122 },
   waveArcB: { right: -122, top: 44, width: 232, height: 152, borderRadius: 116 },
   waveArcC: { right: -94, top: 58, width: 220, height: 140, borderRadius: 110 },
-  waveRule: { flexDirection: "row", alignItems: "center", width: 50, height: 10, marginTop: 4, marginLeft: 1 },
-  waveSeg: { width: 13, height: 2, borderRadius: 1, marginLeft: -2 },
+  waveRule: { flexDirection: "row", alignItems: "center", width: 52, height: 10, marginTop: 4, marginLeft: 1 },
+  waveSeg: { width: 5.2, height: 1.8, borderRadius: 1, marginLeft: -0.5 },
   // The paper stub under the green head. Its top edge is a run of overlapping circles, so the border is a wave.
   ticketFoot: {
     position: "absolute",
@@ -1803,15 +1868,8 @@ var styles9 = brandSheet3(() => StyleSheet11.create({
     bottom: 0,
     backgroundColor: MART.paperElevated
   },
-  ticketWave: { position: "absolute", top: -9, left: 0, right: 0, height: 18 },
-  ticketBump: {
-    position: "absolute",
-    top: 0,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: MART.paperElevated
-  },
+  ticketCurveWrap: { position: "absolute", left: 0, right: 0, overflow: "visible" },
+  ticketCurve: { position: "absolute", top: 0, backgroundColor: MART.paperElevated },
   // Bounds the name so a long one scrolls, and the code plate and the + stay inside the card.
   backScrollView: { position: "absolute", top: 0, left: 0, right: 0 },
   backBody: {
@@ -2360,7 +2418,7 @@ function shelfItem(item, inBasket) {
     ...held > 0 ? { inBasket: held } : {}
   };
 }
-function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = "all", idle = false, continuous = false, scanNote = null, scanTone = "ok", placeholder = "Name, code or barcode", cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards = false, focusSignal = 0, showFilter = false, showAdd = false, accent }) {
+function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilters = false, initialFilter = "all", idle = false, continuous = false, scanNote = null, scanTone = "ok", placeholder = "Name, code or barcode", cards = false, columns = 3, nameLines = 2, featured, categories, categoryId, onCategory, itemTypeId, onPickRect, inBasket, flipCards = false, sellWhenOut = false, focusSignal = 0, showFilter = false, showAdd = false, accent }) {
   const [filter, setFilter] = useState8(initialFilter);
   const [scanning, setScanning] = useState8(false);
   const [message, setMessage] = useState8(null);
@@ -2510,6 +2568,7 @@ function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilter
             nameLines,
             inBasket,
             flip: flipCards,
+            sellWhenOut,
             onPick,
             ...onRemove ? { onRemove } : {}
           }
@@ -2521,6 +2580,7 @@ function ItemPicker({ api, branchId, onPick, onRemove, renderScanner, withFilter
             columns,
             nameLines,
             flip: flipCards,
+            sellWhenOut,
             onPress: () => onPick(item),
             onAdd: () => onPick(item),
             ...onRemove ? { onRemove: () => onRemove(item) } : {},
@@ -2551,6 +2611,7 @@ function BestSellers({
   nameLines,
   inBasket,
   flip,
+  sellWhenOut,
   onPick,
   onRemove
 }) {
@@ -2564,6 +2625,7 @@ function BestSellers({
         frame: "rail",
         columns: 2,
         flip,
+        sellWhenOut,
         nameLines: nameLines > 0 ? Math.min(nameLines, 2) : 2,
         item: shelfItem(item, inBasket),
         onPress: () => onPick(item),
@@ -2721,9 +2783,9 @@ function postWastage(api, body) {
 }
 
 // src/screens/TenantEntryScreen.tsx
-import { useCallback as useCallback7, useEffect as useEffect9, useMemo as useMemo3, useRef as useRef8, useState as useState10 } from "react";
-import { AccessibilityInfo as AccessibilityInfo2, ActivityIndicator as ActivityIndicator3, Animated as Animated5, Easing as Easing5, Image as Image4, Keyboard, Platform as Platform3, ScrollView as ScrollView3, StyleSheet as StyleSheet14, View as View12 } from "react-native";
-import { Ionicons as Ionicons7 } from "@expo/vector-icons";
+import { useCallback as useCallback7, useEffect as useEffect10, useMemo as useMemo4, useRef as useRef9, useState as useState11 } from "react";
+import { AccessibilityInfo as AccessibilityInfo4, ActivityIndicator as ActivityIndicator3, Animated as Animated6, Easing as Easing6, Image as Image4, Keyboard, StyleSheet as StyleSheet16, View as View14 } from "react-native";
+import { Ionicons as Ionicons9 } from "@expo/vector-icons";
 import {
   describeStoreResult,
   listRememberedStores,
@@ -2769,29 +2831,490 @@ function shopInitials(name) {
   return ((words[0]?.[0] ?? "K") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
 }
 
-// src/theme/Field.tsx
+// src/theme/AuthFrame.tsx
+import { Platform as Platform3, Pressable as Pressable6, ScrollView as ScrollView3, StatusBar, StyleSheet as StyleSheet13, View as View11 } from "react-native";
 import { Ionicons as Ionicons6 } from "@expo/vector-icons";
-import { forwardRef as forwardRef2, useState as useState9 } from "react";
-import { StyleSheet as StyleSheet13, Text as Text3, TextInput as TextInput3, View as View11 } from "react-native";
-import { jsx as jsx11, jsxs as jsxs9 } from "react/jsx-runtime";
-var Field = forwardRef2(function Field2({ label, hint, error, icon, prefix, trailing, on = "water", containerStyle, style, multiline, onFocus, onBlur, ...input }, ref) {
-  const [focused, setFocused] = useState9(false);
-  return /* @__PURE__ */ jsxs9(View11, { style: containerStyle, children: [
-    label ? /* @__PURE__ */ jsx11(Text3, { style: styles11.label, children: label }) : null,
+import { brandSheet as brandSheet5 } from "@kiosk/ui";
+
+// src/theme/Entrance.tsx
+import { useEffect as useEffect8, useRef as useRef7 } from "react";
+import { AccessibilityInfo as AccessibilityInfo2, Animated as Animated4, Easing as Easing4 } from "react-native";
+import { jsx as jsx11 } from "react/jsx-runtime";
+function Entrance({
+  delay = 0,
+  rise = SPACE.lg,
+  style,
+  children,
+  ...rest
+}) {
+  const t = useRef7(new Animated4.Value(0)).current;
+  useEffect8(() => {
+    let cancelled = false;
+    const anim = Animated4.timing(t, {
+      toValue: 1,
+      duration: 360,
+      delay,
+      easing: Easing4.bezier(0.23, 1, 0.32, 1),
+      useNativeDriver: true
+    });
+    void AccessibilityInfo2.isReduceMotionEnabled().catch(() => false).then((reduce) => {
+      if (cancelled) return;
+      if (reduce) t.setValue(1);
+      else anim.start();
+    });
+    return () => {
+      cancelled = true;
+      anim.stop();
+    };
+  }, [t, delay]);
+  return /* @__PURE__ */ jsx11(
+    Animated4.View,
+    {
+      ...rest,
+      style: [
+        style,
+        {
+          opacity: t,
+          transform: [
+            {
+              translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] })
+            }
+          ]
+        }
+      ],
+      children
+    }
+  );
+}
+
+// src/theme/AuthFrame.tsx
+import { jsx as jsx12, jsxs as jsxs9 } from "react/jsx-runtime";
+function AuthFrame({
+  name,
+  initials,
+  icon = "storefront-outline",
+  action,
+  title,
+  subtitle,
+  footerNote,
+  footerExtra,
+  overlay,
+  cardStyle,
+  children
+}) {
+  const brand = MART.fallbackPrimary;
+  const on = onFill(brand);
+  return /* @__PURE__ */ jsxs9(Screen, { style: styles11.container, children: [
+    /* @__PURE__ */ jsx12(StatusBar, { barStyle: on === ON_BRAND ? "light-content" : "dark-content" }),
     /* @__PURE__ */ jsxs9(
-      View11,
+      ScrollView3,
+      {
+        contentContainerStyle: styles11.scroll,
+        keyboardShouldPersistTaps: "handled",
+        keyboardDismissMode: "on-drag",
+        automaticallyAdjustKeyboardInsets: true,
+        showsVerticalScrollIndicator: false,
+        children: [
+          /* @__PURE__ */ jsxs9(Entrance, { delay: 0, rise: -SPACE.md, style: [styles11.pass, { backgroundColor: brand }], children: [
+            /* @__PURE__ */ jsx12(View11, { style: [styles11.glow, { backgroundColor: on.wash }], pointerEvents: "none" }),
+            /* @__PURE__ */ jsxs9(View11, { style: styles11.passTop, children: [
+              /* @__PURE__ */ jsx12(View11, { style: [styles11.plaque, { backgroundColor: on.primary }], children: initials ? /* @__PURE__ */ jsx12(MartText, { variant: "label", color: brand, style: styles11.plaqueMark, children: initials }) : /* @__PURE__ */ jsx12(Ionicons6, { name: icon, size: 20, color: brand }) }),
+              /* @__PURE__ */ jsx12(MartText, { variant: "label", color: on.primary, numberOfLines: 1, style: styles11.passName, children: name }),
+              action ? /* @__PURE__ */ jsxs9(
+                Pressable6,
+                {
+                  onPress: action.onPress,
+                  accessibilityRole: "button",
+                  accessibilityLabel: action.accessibilityLabel ?? action.label,
+                  hitSlop: 8,
+                  style: ({ pressed }) => [
+                    styles11.chip,
+                    { borderColor: on.hairline, backgroundColor: on.wash },
+                    pressed && styles11.pressed
+                  ],
+                  children: [
+                    /* @__PURE__ */ jsx12(Ionicons6, { name: action.icon, size: 14, color: on.primary }),
+                    /* @__PURE__ */ jsx12(MartText, { variant: "meta", color: on.primary, style: styles11.chipText, children: action.label })
+                  ]
+                }
+              ) : null
+            ] }),
+            /* @__PURE__ */ jsxs9(Entrance, { delay: 0, rise: SPACE.sm, children: [
+              /* @__PURE__ */ jsx12(MartText, { variant: "display", color: on.primary, numberOfLines: 2, accessibilityRole: "header", style: styles11.title, children: title }),
+              subtitle ? /* @__PURE__ */ jsx12(MartText, { variant: "body", color: on.secondary, children: subtitle }) : null
+            ] }, title)
+          ] }),
+          /* @__PURE__ */ jsx12(Entrance, { delay: 80, rise: SPACE.xl, style: [styles11.card, cardStyle], children }),
+          /* @__PURE__ */ jsxs9(Entrance, { delay: 340, style: styles11.footer, children: [
+            footerExtra,
+            footerNote ? /* @__PURE__ */ jsx12(MartText, { variant: "meta", color: MART.inkQuiet, style: styles11.footerText, children: footerNote }) : null,
+            /* @__PURE__ */ jsx12(PoweredByKiosk, {})
+          ] })
+        ]
+      }
+    ),
+    overlay
+  ] });
+}
+function PoweredByKiosk() {
+  return /* @__PURE__ */ jsxs9(View11, { style: styles11.footerMark, children: [
+    /* @__PURE__ */ jsx12(View11, { style: [styles11.footerDot, { backgroundColor: MART.fallbackPrimary }] }),
+    /* @__PURE__ */ jsx12(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
+  ] });
+}
+function AuthMessage({
+  tone,
+  children
+}) {
+  const colour = tone === "problem" ? MART.danger : MART.info;
+  return /* @__PURE__ */ jsxs9(
+    View11,
+    {
+      accessibilityRole: tone === "problem" ? "alert" : void 0,
+      accessibilityLiveRegion: "polite",
+      style: [styles11.message, { backgroundColor: tone === "problem" ? MART.dangerSurface : MART.infoSurface }],
+      children: [
+        /* @__PURE__ */ jsx12(Ionicons6, { name: tone === "problem" ? "alert-circle" : "information-circle", size: 18, color: colour }),
+        /* @__PURE__ */ jsx12(MartText, { variant: "body", color: tone === "problem" ? MART.danger : MART.ink, style: styles11.messageText, children })
+      ]
+    }
+  );
+}
+var EDGE = SPACE.xxl;
+var styles11 = brandSheet5(() => StyleSheet13.create({
+  container: { paddingHorizontal: 0 },
+  scroll: { flexGrow: 1, paddingBottom: SPACE.xl },
+  pass: {
+    paddingHorizontal: EDGE,
+    // Clears the status bar on both platforms: an iPhone's Dynamic Island needs far more room than Android's bar.
+    paddingTop: Platform3.select({ ios: 68, android: 36, default: 68 }),
+    paddingBottom: 56,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    overflow: "hidden"
+  },
+  glow: {
+    position: "absolute",
+    width: 300,
+    height: 300,
+    borderRadius: 999,
+    top: -150,
+    right: -110,
+    opacity: 0.6
+  },
+  passTop: { flexDirection: "row", alignItems: "center", gap: SPACE.md, marginBottom: SPACE.xxl },
+  plaque: { width: 40, height: 40, borderRadius: RADIUS.sm, alignItems: "center", justifyContent: "center" },
+  plaqueMark: { fontFamily: FONT.bold, fontWeight: WEIGHT.bold, letterSpacing: 0 },
+  passName: { flex: 1 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.xs,
+    minHeight: 32,
+    paddingHorizontal: SPACE.md,
+    borderWidth: StyleSheet13.hairlineWidth,
+    borderRadius: RADIUS.pill
+  },
+  chipText: { fontFamily: FONT.medium, fontWeight: WEIGHT.medium },
+  pressed: { opacity: 0.6 },
+  title: { marginBottom: SPACE.xs },
+  card: {
+    gap: SPACE.lg,
+    marginTop: -32,
+    marginHorizontal: SPACE.lg,
+    padding: SPACE.md,
+    paddingVertical: SPACE.xl,
+    backgroundColor: MART.paperElevated,
+    borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet13.hairlineWidth,
+    borderColor: MART.border,
+    shadowColor: MART.ink,
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 3
+  },
+  message: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm, padding: SPACE.md, borderRadius: RADIUS.md },
+  messageText: { flex: 1 },
+  footer: { marginTop: "auto", paddingTop: SPACE.xxl, paddingHorizontal: EDGE, alignItems: "center", gap: SPACE.md },
+  footerText: { textAlign: "center", maxWidth: 300 },
+  footerMark: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  footerDot: { width: 8, height: 8, borderRadius: 999 }
+}));
+
+// src/theme/Playful.tsx
+import { useEffect as useEffect9, useMemo as useMemo3, useRef as useRef8, useState as useState9 } from "react";
+import { AccessibilityInfo as AccessibilityInfo3, Animated as Animated5, Easing as Easing5, StyleSheet as StyleSheet14, View as View12 } from "react-native";
+import { Ionicons as Ionicons7 } from "@expo/vector-icons";
+import { jsx as jsx13, jsxs as jsxs10 } from "react/jsx-runtime";
+function useReducedMotion() {
+  const [reduced, setReduced] = useState9(false);
+  useEffect9(() => {
+    let live = true;
+    void AccessibilityInfo3.isReduceMotionEnabled().then((on) => {
+      if (live) setReduced(on);
+    });
+    const sub = AccessibilityInfo3.addEventListener("reduceMotionChanged", setReduced);
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+  return reduced;
+}
+function Breathe({ children, style, active = true }) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(0)).current;
+  useEffect9(() => {
+    if (reduced || !active) {
+      t.setValue(0);
+      return void 0;
+    }
+    const loop = Animated5.loop(
+      Animated5.sequence([
+        Animated5.timing(t, { toValue: 1, duration: 1100, easing: Easing5.inOut(Easing5.sin), useNativeDriver: true }),
+        Animated5.timing(t, { toValue: 0, duration: 1100, easing: Easing5.inOut(Easing5.sin), useNativeDriver: true })
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [t, reduced, active]);
+  return /* @__PURE__ */ jsx13(Animated5.View, { style: [style, { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) }] }], children });
+}
+function PopIn({
+  show,
+  children,
+  style,
+  delay = 0
+}) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(show ? 1 : 0)).current;
+  useEffect9(() => {
+    if (reduced) {
+      t.setValue(show ? 1 : 0);
+      return;
+    }
+    const spring = Animated5.spring(t, { toValue: show ? 1 : 0, friction: 5, tension: 160, useNativeDriver: true });
+    const run = show && delay > 0 ? Animated5.sequence([Animated5.delay(delay), spring]) : spring;
+    run.start();
+    return () => run.stop();
+  }, [show, t, reduced, delay]);
+  return /* @__PURE__ */ jsx13(Animated5.View, { pointerEvents: show ? "auto" : "none", style: [style, { opacity: t, transform: [{ scale: t }] }], children });
+}
+function Bump({ cue, children, style }) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(0)).current;
+  const first = useRef8(true);
+  useEffect9(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (reduced) return;
+    t.setValue(0);
+    Animated5.sequence([
+      Animated5.timing(t, { toValue: 1, duration: 90, easing: Easing5.out(Easing5.quad), useNativeDriver: true }),
+      Animated5.spring(t, { toValue: 0, friction: 4, tension: 200, useNativeDriver: true })
+    ]).start();
+  }, [cue, t, reduced]);
+  return /* @__PURE__ */ jsx13(Animated5.View, { style: [style, { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }) }] }], children });
+}
+function SlideIn({
+  from,
+  children,
+  style
+}) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(0)).current;
+  useEffect9(() => {
+    const anim = Animated5.timing(t, {
+      toValue: 1,
+      duration: reduced ? 160 : 380,
+      easing: Easing5.bezier(0.23, 1, 0.32, 1),
+      useNativeDriver: true
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [t, reduced]);
+  const offset = reduced ? 0 : from === "right" ? 36 : -36;
+  return /* @__PURE__ */ jsx13(
+    Animated5.View,
+    {
+      style: [style, { opacity: t, transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] }) }] }],
+      children
+    }
+  );
+}
+function PulseRing({ size, colour }) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(0)).current;
+  useEffect9(() => {
+    if (reduced) return void 0;
+    const loop = Animated5.loop(
+      Animated5.timing(t, { toValue: 1, duration: 1600, easing: Easing5.out(Easing5.quad), useNativeDriver: true })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [t, reduced]);
+  if (reduced) return null;
+  return /* @__PURE__ */ jsx13(
+    Animated5.View,
+    {
+      pointerEvents: "none",
+      style: {
+        position: "absolute",
+        width: size,
+        height: size,
+        borderRadius: size,
+        borderWidth: 2,
+        borderColor: colour,
+        opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }),
+        transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }]
+      }
+    }
+  );
+}
+function ProgressTrail({ stages, at }) {
+  const reduced = useReducedMotion();
+  const fill = useRef8(new Animated5.Value(at)).current;
+  useEffect9(() => {
+    if (reduced) {
+      fill.setValue(at);
+      return;
+    }
+    Animated5.timing(fill, { toValue: at, duration: 520, easing: Easing5.bezier(0.23, 1, 0.32, 1), useNativeDriver: false }).start();
+  }, [at, fill, reduced]);
+  const last = Math.max(1, stages.length - 1);
+  return /* @__PURE__ */ jsxs10(View12, { style: trail.wrap, accessibilityRole: "progressbar", accessibilityLabel: `Step ${at + 1} of ${stages.length}: ${stages[at]?.label ?? ""}`, children: [
+    /* @__PURE__ */ jsx13(View12, { style: trail.track, children: /* @__PURE__ */ jsx13(
+      Animated5.View,
       {
         style: [
-          styles11.field,
-          multiline && styles11.multiline,
+          trail.trackFill,
+          { width: fill.interpolate({ inputRange: [0, last], outputRange: ["0%", "100%"], extrapolate: "clamp" }) }
+        ]
+      }
+    ) }),
+    stages.map((stage, i) => {
+      const done = i < at;
+      const now = i === at;
+      return /* @__PURE__ */ jsxs10(View12, { style: trail.stage, children: [
+        now ? /* @__PURE__ */ jsx13(View12, { style: trail.ringHost, pointerEvents: "none", children: /* @__PURE__ */ jsx13(PulseRing, { size: 36, colour: MART.fallbackPrimary }) }) : null,
+        /* @__PURE__ */ jsx13(View12, { style: [trail.token, (done || now) && trail.tokenOn, now && trail.tokenNow], children: done ? /* @__PURE__ */ jsx13(PopIn, { show: true, children: /* @__PURE__ */ jsx13(Ionicons7, { name: "checkmark", size: 18, color: MART.paperElevated }) }) : /* @__PURE__ */ jsx13(Ionicons7, { name: stage.icon, size: 17, color: now ? MART.paperElevated : MART.inkQuiet }) }),
+        /* @__PURE__ */ jsx13(MartText, { variant: "meta", color: now ? MART.ink : MART.inkQuiet, style: trail.label, children: stage.label })
+      ] }, stage.label);
+    })
+  ] });
+}
+var CONFETTI_COLOURS = ["#F4B740", "#E8615A", "#4FB286", "#5B8DEF", "#B57EDC", "#FFFFFF"];
+function Confetti({ pieces = 36 }) {
+  const reduced = useReducedMotion();
+  const t = useRef8(new Animated5.Value(0)).current;
+  const bits = useMemo3(
+    () => Array.from({ length: pieces }, (_, i) => {
+      const angle = Math.PI * 2 * i / pieces + (Math.random() - 0.5) * 0.5;
+      const reach = 120 + Math.random() * 140;
+      return {
+        dx: Math.cos(angle) * reach,
+        // Up first, then gravity brings them down past where they started.
+        dy: Math.sin(angle) * reach * 0.7 - 60,
+        fall: 220 + Math.random() * 160,
+        spin: (Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 540),
+        colour: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
+        wide: Math.random() > 0.5
+      };
+    }),
+    [pieces]
+  );
+  useEffect9(() => {
+    if (reduced) return;
+    Animated5.timing(t, { toValue: 1, duration: 1600, easing: Easing5.out(Easing5.quad), useNativeDriver: true }).start();
+  }, [t, reduced]);
+  if (reduced) return null;
+  return /* @__PURE__ */ jsx13(View12, { pointerEvents: "none", style: confetti.layer, children: bits.map((b, i) => /* @__PURE__ */ jsx13(
+    Animated5.View,
+    {
+      style: [
+        confetti.bit,
+        {
+          width: b.wide ? 10 : 6,
+          height: b.wide ? 6 : 12,
+          backgroundColor: b.colour,
+          opacity: t.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 1, 0] }),
+          transform: [
+            { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, b.dx] }) },
+            { translateY: t.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, b.dy, b.dy + b.fall] }) },
+            { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ["0deg", `${b.spin}deg`] }) }
+          ]
+        }
+      ]
+    },
+    i
+  )) });
+}
+var trail = StyleSheet14.create({
+  wrap: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: SPACE.sm },
+  track: {
+    position: "absolute",
+    left: SPACE.sm + 18,
+    right: SPACE.sm + 18,
+    top: 17,
+    height: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: MART.paperSunken,
+    overflow: "hidden"
+  },
+  trackFill: { height: "100%", backgroundColor: MART.fallbackPrimary, borderRadius: RADIUS.pill },
+  stage: { alignItems: "center", gap: SPACE.xs, width: 64 },
+  ringHost: { position: "absolute", top: 0, width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  token: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: MART.paperElevated,
+    borderWidth: 2,
+    borderColor: MART.paperSunken
+  },
+  tokenOn: { backgroundColor: MART.fallbackPrimary, borderColor: MART.fallbackPrimary },
+  tokenNow: {
+    borderColor: tint(MART.fallbackPrimary, 0.3),
+    shadowColor: MART.fallbackPrimary,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 }
+  },
+  label: { textAlign: "center" }
+});
+var confetti = StyleSheet14.create({
+  layer: { ...StyleSheet14.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  bit: { position: "absolute", borderRadius: 2 }
+});
+
+// src/theme/Field.tsx
+import { Ionicons as Ionicons8 } from "@expo/vector-icons";
+import { forwardRef as forwardRef2, useState as useState10 } from "react";
+import { StyleSheet as StyleSheet15, Text as Text3, TextInput as TextInput3, View as View13 } from "react-native";
+import { jsx as jsx14, jsxs as jsxs11 } from "react/jsx-runtime";
+var Field = forwardRef2(function Field2({ label, hint, error, icon, prefix, trailing, on = "water", containerStyle, style, multiline, onFocus, onBlur, ...input }, ref) {
+  const [focused, setFocused] = useState10(false);
+  return /* @__PURE__ */ jsxs11(View13, { style: containerStyle, children: [
+    label ? /* @__PURE__ */ jsx14(Text3, { style: styles12.label, children: label }) : null,
+    /* @__PURE__ */ jsxs11(
+      View13,
+      {
+        style: [
+          styles12.field,
+          multiline && styles12.multiline,
           { backgroundColor: on === "tile" ? MART.paper : MART.paperElevated },
-          focused && styles11.focused,
-          error ? styles11.invalid : null
+          focused && styles12.focused,
+          error ? styles12.invalid : null
         ],
         children: [
-          icon ? /* @__PURE__ */ jsx11(Ionicons6, { name: icon, size: 20, color: MART.inkMuted }) : null,
-          prefix ? /* @__PURE__ */ jsx11(Text3, { style: styles11.prefix, children: prefix }) : null,
-          /* @__PURE__ */ jsx11(
+          icon ? /* @__PURE__ */ jsx14(Ionicons8, { name: icon, size: 20, color: MART.inkMuted }) : null,
+          prefix ? /* @__PURE__ */ jsx14(Text3, { style: styles12.prefix, children: prefix }) : null,
+          /* @__PURE__ */ jsx14(
             TextInput3,
             {
               ref,
@@ -2808,17 +3331,17 @@ var Field = forwardRef2(function Field2({ label, hint, error, icon, prefix, trai
                 setFocused(false);
                 onBlur?.(event);
               },
-              style: [styles11.input, multiline && styles11.inputMultiline, style]
+              style: [styles12.input, multiline && styles12.inputMultiline, style]
             }
           ),
           trailing
         ]
       }
     ),
-    error ? /* @__PURE__ */ jsx11(Text3, { style: styles11.error, accessibilityLiveRegion: "polite", accessibilityRole: "alert", children: error }) : hint ? /* @__PURE__ */ jsx11(Text3, { style: styles11.hint, children: hint }) : null
+    error ? /* @__PURE__ */ jsx14(Text3, { style: styles12.error, accessibilityLiveRegion: "polite", accessibilityRole: "alert", children: error }) : hint ? /* @__PURE__ */ jsx14(Text3, { style: styles12.hint, children: hint }) : null
   ] });
 });
-var styles11 = StyleSheet13.create({
+var styles12 = StyleSheet15.create({
   label: {
     ...TYPE.label,
     marginBottom: SPACE.sm,
@@ -2877,63 +3400,20 @@ var styles11 = StyleSheet13.create({
   }
 });
 
-// src/theme/Entrance.tsx
-import { useEffect as useEffect8, useRef as useRef7 } from "react";
-import { Animated as Animated4, Easing as Easing4 } from "react-native";
-import { jsx as jsx12 } from "react/jsx-runtime";
-function Entrance({
-  delay = 0,
-  rise = SPACE.lg,
-  style,
-  children,
-  ...rest
-}) {
-  const t = useRef7(new Animated4.Value(0)).current;
-  useEffect8(() => {
-    const anim = Animated4.timing(t, {
-      toValue: 1,
-      duration: 360,
-      delay,
-      easing: Easing4.bezier(0.23, 1, 0.32, 1),
-      useNativeDriver: true
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [t, delay]);
-  return /* @__PURE__ */ jsx12(
-    Animated4.View,
-    {
-      ...rest,
-      style: [
-        style,
-        {
-          opacity: t,
-          transform: [
-            {
-              translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] })
-            }
-          ]
-        }
-      ],
-      children
-    }
-  );
-}
-
 // src/screens/TenantEntryScreen.tsx
-import { brandSheet as brandSheet5 } from "@kiosk/ui";
-import { jsx as jsx13, jsxs as jsxs10 } from "react/jsx-runtime";
+import { brandSheet as brandSheet6 } from "@kiosk/ui";
+import { jsx as jsx15, jsxs as jsxs12 } from "react/jsx-runtime";
 var TYPING_PAUSE_MS2 = 280;
-var EASE_OUT = Easing5.bezier(0.23, 1, 0.32, 1);
+var EASE_OUT = Easing6.bezier(0.23, 1, 0.32, 1);
 var DOOR_HOLD_MS = 520;
-function useReducedMotion() {
-  const [reduced, setReduced] = useState10(false);
-  useEffect9(() => {
+function useReducedMotion2() {
+  const [reduced, setReduced] = useState11(false);
+  useEffect10(() => {
     let live = true;
-    void AccessibilityInfo2.isReduceMotionEnabled().then((on) => {
+    void AccessibilityInfo4.isReduceMotionEnabled().then((on) => {
       if (live) setReduced(on);
     });
-    const sub = AccessibilityInfo2.addEventListener("reduceMotionChanged", setReduced);
+    const sub = AccessibilityInfo4.addEventListener("reduceMotionChanged", setReduced);
     return () => {
       live = false;
       sub.remove();
@@ -2942,14 +3422,14 @@ function useReducedMotion() {
   return reduced;
 }
 function Arrive({ index, reduced, children }) {
-  const t = useRef8(new Animated5.Value(0)).current;
-  useEffect9(() => {
-    const anim = Animated5.timing(t, { toValue: 1, duration: 220, delay: Math.min(index, 5) * 35, easing: EASE_OUT, useNativeDriver: true });
+  const t = useRef9(new Animated6.Value(0)).current;
+  useEffect10(() => {
+    const anim = Animated6.timing(t, { toValue: 1, duration: 220, delay: Math.min(index, 5) * 35, easing: EASE_OUT, useNativeDriver: true });
     anim.start();
     return () => anim.stop();
   }, [t, index]);
-  return /* @__PURE__ */ jsx13(
-    Animated5.View,
+  return /* @__PURE__ */ jsx15(
+    Animated6.View,
     {
       style: {
         opacity: t,
@@ -2960,11 +3440,11 @@ function Arrive({ index, reduced, children }) {
   );
 }
 function ShopMark({ name, logoUrl, size = 44 }) {
-  const [broken, setBroken] = useState10(false);
+  const [broken, setBroken] = useState11(false);
   if (logoUrl && !broken) {
-    return /* @__PURE__ */ jsx13(Image4, { source: { uri: logoUrl }, onError: () => setBroken(true), resizeMode: "contain", style: { width: size, height: size, borderRadius: RADIUS.sm, backgroundColor: MART.paperSunken } });
+    return /* @__PURE__ */ jsx15(Image4, { source: { uri: logoUrl }, onError: () => setBroken(true), resizeMode: "contain", style: { width: size, height: size, borderRadius: RADIUS.sm, backgroundColor: MART.paperSunken } });
   }
-  return /* @__PURE__ */ jsx13(View12, { style: [styles12.mark, { width: size, height: size }], children: /* @__PURE__ */ jsx13(MartText, { variant: size > 48 ? "title" : "label", color: MART.fallbackPrimary, children: shopInitials(name) }) });
+  return /* @__PURE__ */ jsx15(View14, { style: [styles13.mark, { width: size, height: size }], children: /* @__PURE__ */ jsx15(MartText, { variant: size > 48 ? "title" : "label", color: MART.fallbackPrimary, children: shopInitials(name) }) });
 }
 function Choice({
   icon,
@@ -2975,7 +3455,7 @@ function Choice({
   disabled,
   onPress
 }) {
-  return /* @__PURE__ */ jsxs10(
+  return /* @__PURE__ */ jsxs12(
     PressableScale,
     {
       accessibilityRole: "button",
@@ -2983,45 +3463,45 @@ function Choice({
       accessibilityState: { busy, disabled },
       disabled,
       onPress,
-      style: [styles12.choice, disabled && !busy ? { opacity: 0.5 } : null],
+      style: [styles13.choice, disabled && !busy ? { opacity: 0.5 } : null],
       children: [
-        mark ?? /* @__PURE__ */ jsx13(View12, { style: [styles12.mark, { width: 44, height: 44 }], children: /* @__PURE__ */ jsx13(Ionicons7, { name: icon ?? "storefront-outline", size: 20, color: MART.fallbackPrimary }) }),
-        /* @__PURE__ */ jsxs10(View12, { style: { flex: 1, gap: 2 }, children: [
-          /* @__PURE__ */ jsx13(MartText, { variant: "heading", numberOfLines: 1, children: title }),
-          subtitle ? /* @__PURE__ */ jsx13(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, children: subtitle }) : null
+        mark ?? /* @__PURE__ */ jsx15(View14, { style: [styles13.mark, { width: 44, height: 44 }], children: /* @__PURE__ */ jsx15(Ionicons9, { name: icon ?? "storefront-outline", size: 20, color: MART.fallbackPrimary }) }),
+        /* @__PURE__ */ jsxs12(View14, { style: styles13.choiceText, children: [
+          /* @__PURE__ */ jsx15(MartText, { variant: "heading", numberOfLines: 1, children: title }),
+          subtitle ? /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, children: subtitle }) : null
         ] }),
-        busy ? /* @__PURE__ */ jsx13(ActivityIndicator3, { color: MART.fallbackPrimary }) : /* @__PURE__ */ jsx13(Ionicons7, { name: "arrow-forward", size: 18, color: MART.inkQuiet })
+        busy ? /* @__PURE__ */ jsx15(ActivityIndicator3, { color: MART.fallbackPrimary }) : /* @__PURE__ */ jsx15(Ionicons9, { name: "arrow-forward", size: 18, color: MART.inkQuiet })
       ]
     }
   );
 }
-function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
-  const reduced = useReducedMotion();
-  const [input, setInput] = useState10("");
-  const [found, setFound] = useState10({ state: "idle" });
-  const [remembered, setRemembered] = useState10([]);
-  const [opening, setOpening] = useState10(null);
-  const [problem, setProblem] = useState10(null);
-  const [emailShops, setEmailShops] = useState10(null);
-  const [door, setDoor] = useState10(null);
-  const doorT = useRef8(new Animated5.Value(0)).current;
-  const alive = useRef8(true);
-  useEffect9(() => {
+function TenantEntryScreen({ baseURL, appTitle, onTenantResolved, onCreateShop }) {
+  const reduced = useReducedMotion2();
+  const [input, setInput] = useState11("");
+  const [found, setFound] = useState11({ state: "idle" });
+  const [remembered, setRemembered] = useState11([]);
+  const [opening, setOpening] = useState11(null);
+  const [problem, setProblem] = useState11(null);
+  const [emailShops, setEmailShops] = useState11(null);
+  const [door, setDoor] = useState11(null);
+  const doorT = useRef9(new Animated6.Value(0)).current;
+  const alive = useRef9(true);
+  useEffect10(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
-  const typed = useMemo3(() => readTyped(input), [input]);
+  const typed = useMemo4(() => readTyped(input), [input]);
   const brand = MART.fallbackPrimary;
   const on = onFill(brand);
-  const greeting = useMemo3(() => {
+  const greeting = useMemo4(() => {
     const hour = (/* @__PURE__ */ new Date()).getHours();
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
   }, []);
-  useEffect9(() => {
+  useEffect10(() => {
     let live = true;
     void listRememberedStores().then((stores) => {
       if (live) setRemembered(stores.slice(0, 4));
@@ -3031,7 +3511,7 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
     };
   }, []);
   const nameText = searchable(typed) ? typed.text : "";
-  useEffect9(() => {
+  useEffect10(() => {
     if (!nameText) {
       setFound({ state: "idle" });
       return void 0;
@@ -3057,7 +3537,7 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
       Keyboard.dismiss();
       setDoor(store);
       doorT.setValue(0);
-      Animated5.timing(doorT, { toValue: 1, duration: reduced ? 150 : 260, easing: EASE_OUT, useNativeDriver: true }).start();
+      Animated6.timing(doorT, { toValue: 1, duration: reduced ? 150 : 260, easing: EASE_OUT, useNativeDriver: true }).start();
       setTimeout(
         () => {
           if (alive.current) onTenantResolved(store);
@@ -3119,27 +3599,84 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
   };
   const busy = opening !== null;
   const hits = found.state === "hits" ? found.hits : [];
-  return /* @__PURE__ */ jsxs10(Screen, { style: styles12.container, children: [
-    /* @__PURE__ */ jsxs10(ScrollView3, { contentContainerStyle: styles12.form, keyboardShouldPersistTaps: "handled", keyboardDismissMode: "on-drag", children: [
-      /* @__PURE__ */ jsxs10(View12, { style: [styles12.pass, { backgroundColor: brand }], children: [
-        /* @__PURE__ */ jsx13(View12, { style: [styles12.orb, styles12.orbOne, { backgroundColor: on.primary, opacity: 0.1 }] }),
-        /* @__PURE__ */ jsx13(View12, { style: [styles12.orb, styles12.orbTwo, { backgroundColor: on.primary, opacity: 0.08 }] }),
-        /* @__PURE__ */ jsx13(Entrance, { children: /* @__PURE__ */ jsx13(MartText, { variant: "label", color: on.secondary, children: appTitle }) }),
-        /* @__PURE__ */ jsxs10(Entrance, { delay: 60, children: [
-          /* @__PURE__ */ jsxs10(MartText, { variant: "display", color: on.primary, style: styles12.passTitle, children: [
-            greeting,
-            "."
-          ] }),
-          /* @__PURE__ */ jsx13(MartText, { variant: "body", color: on.secondary, style: styles12.passHint, children: "Which shop are you working at today?" })
-        ] })
-      ] }),
-      /* @__PURE__ */ jsxs10(Entrance, { delay: 120, style: styles12.formBody, children: [
-        remembered.length > 0 && typed.kind === "empty" ? /* @__PURE__ */ jsxs10(View12, { style: { gap: SPACE.sm }, children: [
-          /* @__PURE__ */ jsx13(MartText, { variant: "label", color: MART.inkMuted, children: "On this phone" }),
-          remembered.map((store, index) => /* @__PURE__ */ jsx13(Arrive, { index, reduced, children: /* @__PURE__ */ jsx13(
+  const firstTime = Boolean(onCreateShop) && remembered.length === 0;
+  return /* @__PURE__ */ jsxs12(
+    AuthFrame,
+    {
+      name: appTitle,
+      icon: "storefront-outline",
+      title: greeting,
+      subtitle: "Which shop are you working at today?",
+      footerExtra: onCreateShop && !firstTime ? /* @__PURE__ */ jsx15(View14, { style: styles13.createShopWrap, children: /* @__PURE__ */ jsxs12(
+        PressableScale,
+        {
+          accessibilityRole: "button",
+          accessibilityLabel: "New to Kiosk? Create your shop",
+          onPress: onCreateShop,
+          disabled: busy,
+          style: styles13.createShop,
+          children: [
+            /* @__PURE__ */ jsx15(View14, { style: styles13.createShopIcon, children: /* @__PURE__ */ jsx15(Ionicons9, { name: "add", size: 18, color: MART.fallbackPrimary }) }),
+            /* @__PURE__ */ jsxs12(View14, { style: styles13.choiceText, children: [
+              /* @__PURE__ */ jsx15(MartText, { variant: "label", children: "New to Kiosk?" }),
+              /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, children: "Create your shop" })
+            ] }),
+            /* @__PURE__ */ jsx15(Ionicons9, { name: "arrow-forward", size: 18, color: MART.inkQuiet })
+          ]
+        }
+      ) }) : null,
+      overlay: door ? /* @__PURE__ */ jsx15(Animated6.View, { pointerEvents: "auto", accessibilityViewIsModal: true, style: [StyleSheet16.absoluteFill, styles13.door, { backgroundColor: brand, opacity: doorT }], children: /* @__PURE__ */ jsxs12(
+        Animated6.View,
+        {
+          style: {
+            alignItems: "center",
+            gap: SPACE.lg,
+            transform: reduced ? [] : [{ scale: doorT.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }]
+          },
+          children: [
+            /* @__PURE__ */ jsx15(View14, { style: [styles13.doorPlaque, { backgroundColor: on.primary }], children: /* @__PURE__ */ jsx15(MartText, { variant: "display", color: brand, children: shopInitials(door.displayName) }) }),
+            /* @__PURE__ */ jsx15(MartText, { variant: "display", color: on.primary, style: { textAlign: "center" }, accessibilityRole: "header", children: door.displayName }),
+            /* @__PURE__ */ jsx15(MartText, { variant: "body", color: on.secondary, children: "Opening the shop\u2026" })
+          ]
+        }
+      ) }) : null,
+      children: [
+        firstTime && typed.kind === "empty" ? /* @__PURE__ */ jsx15(Arrive, { index: 0, reduced, children: /* @__PURE__ */ jsxs12(
+          PressableScale,
+          {
+            scaleTo: 0.97,
+            accessibilityRole: "button",
+            accessibilityLabel: "New to Kiosk? Open your shop",
+            onPress: onCreateShop,
+            disabled: busy,
+            style: styles13.hero,
+            children: [
+              /* @__PURE__ */ jsx15(View14, { style: styles13.heroGlow, pointerEvents: "none" }),
+              /* @__PURE__ */ jsxs12(View14, { style: styles13.heroBadge, children: [
+                /* @__PURE__ */ jsx15(Ionicons9, { name: "sparkles", size: 13, color: MART.fallbackPrimary }),
+                /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.fallbackPrimary, style: styles13.heroBadgeText, children: "NEW TO KIOSK?" })
+              ] }),
+              /* @__PURE__ */ jsx15(MartText, { variant: "display", color: MART.paperElevated, style: styles13.heroTitle, children: "Open your shop" }),
+              /* @__PURE__ */ jsx15(MartText, { variant: "body", color: "rgba(255,255,255,0.82)", children: "Three quick steps, right here on your phone." }),
+              /* @__PURE__ */ jsx15(Breathe, { style: styles13.heroCtaWrap, children: /* @__PURE__ */ jsxs12(View14, { style: styles13.heroCta, children: [
+                /* @__PURE__ */ jsx15(MartText, { variant: "label", color: MART.fallbackPrimary, style: styles13.heroCtaText, children: "Let's go" }),
+                /* @__PURE__ */ jsx15(Ionicons9, { name: "arrow-forward", size: 18, color: MART.fallbackPrimary })
+              ] }) }),
+              /* @__PURE__ */ jsx15(View14, { style: styles13.heroStore, pointerEvents: "none", children: /* @__PURE__ */ jsx15(Ionicons9, { name: "storefront", size: 86, color: "rgba(255,255,255,0.12)" }) })
+            ]
+          }
+        ) }) : null,
+        firstTime && typed.kind === "empty" ? /* @__PURE__ */ jsxs12(View14, { style: styles13.orRow, children: [
+          /* @__PURE__ */ jsx15(View14, { style: styles13.orRule }),
+          /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkQuiet, children: "or join a shop you work at" }),
+          /* @__PURE__ */ jsx15(View14, { style: styles13.orRule })
+        ] }) : null,
+        remembered.length > 0 && typed.kind === "empty" ? /* @__PURE__ */ jsxs12(View14, { style: { gap: SPACE.sm }, children: [
+          /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkQuiet, style: styles13.sectionLabel, children: "ON THIS PHONE" }),
+          remembered.map((store, index) => /* @__PURE__ */ jsx15(Arrive, { index, reduced, children: /* @__PURE__ */ jsx15(
             Choice,
             {
-              mark: /* @__PURE__ */ jsx13(ShopMark, { name: store.displayName, logoUrl: typeof store.branding?.logoUrl === "string" ? store.branding.logoUrl : null }),
+              mark: /* @__PURE__ */ jsx15(ShopMark, { name: store.displayName, logoUrl: typeof store.branding?.logoUrl === "string" ? store.branding.logoUrl : null }),
               title: store.displayName,
               subtitle: store.host,
               busy: opening === `known:${store.businessId}`,
@@ -3148,8 +3685,8 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
             }
           ) }, store.businessId))
         ] }) : null,
-        /* @__PURE__ */ jsxs10(View12, { style: { gap: SPACE.sm }, children: [
-          /* @__PURE__ */ jsx13(
+        /* @__PURE__ */ jsxs12(View14, { style: { gap: SPACE.sm }, children: [
+          /* @__PURE__ */ jsx15(
             Field,
             {
               on: "tile",
@@ -3169,23 +3706,20 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
               accessibilityLabel: "Shop name, web address or your work email"
             }
           ),
-          /* @__PURE__ */ jsx13(MartText, { variant: "meta", color: MART.inkMuted, style: { marginLeft: SPACE.xs }, children: typedHint(typed) })
+          /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkMuted, style: { marginLeft: SPACE.xs }, children: typedHint(typed) })
         ] }),
-        problem ? /* @__PURE__ */ jsxs10(View12, { accessibilityRole: "alert", accessibilityLiveRegion: "polite", style: styles12.problem, children: [
-          /* @__PURE__ */ jsx13(Ionicons7, { name: "alert-circle-outline", size: 18, color: MART.danger }),
-          /* @__PURE__ */ jsx13(MartText, { variant: "label", style: { flex: 1 }, children: problem })
-        ] }) : null,
-        typed.kind === "email" && emailShops?.email !== typed.email ? /* @__PURE__ */ jsx13(Arrive, { index: 0, reduced, children: /* @__PURE__ */ jsx13(Choice, { icon: "mail-outline", title: "Find my shop", subtitle: typed.email, busy: opening === "email", disabled: busy, onPress: () => void openEmail(typed.email) }) }) : null,
-        typed.kind === "email" && emailShops?.email === typed.email ? /* @__PURE__ */ jsxs10(View12, { style: { gap: SPACE.sm }, children: [
-          /* @__PURE__ */ jsxs10(MartText, { variant: "label", color: MART.inkMuted, children: [
+        problem ? /* @__PURE__ */ jsx15(AuthMessage, { tone: "problem", children: problem }) : null,
+        typed.kind === "email" && emailShops?.email !== typed.email ? /* @__PURE__ */ jsx15(Arrive, { index: 0, reduced, children: /* @__PURE__ */ jsx15(Choice, { icon: "mail-outline", title: "Find my shop", subtitle: typed.email, busy: opening === "email", disabled: busy, onPress: () => void openEmail(typed.email) }) }) : null,
+        typed.kind === "email" && emailShops?.email === typed.email ? /* @__PURE__ */ jsxs12(View14, { style: { gap: SPACE.sm }, children: [
+          /* @__PURE__ */ jsxs12(MartText, { variant: "label", color: MART.inkMuted, children: [
             "This email works at ",
             emailShops.hits.length,
             " shops. Which one today?"
           ] }),
-          emailShops.hits.map((hit, index) => /* @__PURE__ */ jsx13(Arrive, { index, reduced, children: /* @__PURE__ */ jsx13(
+          emailShops.hits.map((hit, index) => /* @__PURE__ */ jsx15(Arrive, { index, reduced, children: /* @__PURE__ */ jsx15(
             Choice,
             {
-              mark: /* @__PURE__ */ jsx13(ShopMark, { name: hit.name, logoUrl: hit.logoUrl ?? null }),
+              mark: /* @__PURE__ */ jsx15(ShopMark, { name: hit.name, logoUrl: hit.logoUrl ?? null }),
               title: hit.name,
               subtitle: hit.host ?? hit.slug,
               busy: opening === `hit:${hit.slug}`,
@@ -3194,14 +3728,14 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
             }
           ) }, hit.slug))
         ] }) : null,
-        typed.kind === "address" ? /* @__PURE__ */ jsx13(Arrive, { index: 0, reduced, children: /* @__PURE__ */ jsx13(Choice, { icon: "globe-outline", title: "Open this shop", subtitle: typed.host, busy: opening === "address", disabled: busy, onPress: () => void openTyped("address", typed.host) }) }) : null,
-        typed.kind === "name" ? /* @__PURE__ */ jsxs10(View12, { style: { gap: SPACE.sm }, children: [
-          found.state === "searching" ? /* @__PURE__ */ jsx13(ActivityIndicator3, { color: brand, style: { paddingVertical: SPACE.md } }) : null,
-          found.state === "trouble" ? /* @__PURE__ */ jsx13(MartText, { variant: "meta", color: MART.inkMuted, children: found.words }) : null,
-          hits.map((hit, index) => /* @__PURE__ */ jsx13(Arrive, { index, reduced, children: /* @__PURE__ */ jsx13(
+        typed.kind === "address" ? /* @__PURE__ */ jsx15(Arrive, { index: 0, reduced, children: /* @__PURE__ */ jsx15(Choice, { icon: "globe-outline", title: "Open this shop", subtitle: typed.host, busy: opening === "address", disabled: busy, onPress: () => void openTyped("address", typed.host) }) }) : null,
+        typed.kind === "name" ? /* @__PURE__ */ jsxs12(View14, { style: { gap: SPACE.sm }, children: [
+          found.state === "searching" ? /* @__PURE__ */ jsx15(ActivityIndicator3, { color: brand, style: { paddingVertical: SPACE.md } }) : null,
+          found.state === "trouble" ? /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkMuted, children: found.words }) : null,
+          hits.map((hit, index) => /* @__PURE__ */ jsx15(Arrive, { index, reduced, children: /* @__PURE__ */ jsx15(
             Choice,
             {
-              mark: /* @__PURE__ */ jsx13(ShopMark, { name: hit.name, logoUrl: hit.logoUrl ?? null }),
+              mark: /* @__PURE__ */ jsx15(ShopMark, { name: hit.name, logoUrl: hit.logoUrl ?? null }),
               title: hit.name,
               subtitle: hit.host ?? hit.slug,
               busy: opening === `hit:${hit.slug}`,
@@ -3209,199 +3743,127 @@ function TenantEntryScreen({ baseURL, appTitle, onTenantResolved }) {
               onPress: () => void openTyped(`hit:${hit.slug}`, hit.host ?? hit.slug)
             }
           ) }, hit.slug)),
-          found.state === "hits" && hits.length === 0 ? /* @__PURE__ */ jsx13(MartText, { variant: "meta", color: MART.inkMuted, children: "No shop by that name is listed. Try its web address or your work email." }) : null,
-          typed.slug && found.state === "hits" && hits.length === 0 ? /* @__PURE__ */ jsx13(Arrive, { index: hits.length, reduced, children: /* @__PURE__ */ jsx13(Choice, { icon: "link-outline", title: `Open \u201C${typed.slug}\u201D`, subtitle: "As the shop\u2019s exact web name", busy: opening === "slug", disabled: busy, onPress: () => void openTyped("slug", typed.slug) }) }) : null
+          found.state === "hits" && hits.length === 0 ? /* @__PURE__ */ jsx15(MartText, { variant: "meta", color: MART.inkMuted, children: "No shop by that name is listed. Try its web address or your work email." }) : null,
+          typed.slug && found.state === "hits" && hits.length === 0 ? /* @__PURE__ */ jsx15(Arrive, { index: hits.length, reduced, children: /* @__PURE__ */ jsx15(Choice, { icon: "link-outline", title: `Open \u201C${typed.slug}\u201D`, subtitle: "As the shop\u2019s exact web name", busy: opening === "slug", disabled: busy, onPress: () => void openTyped("slug", typed.slug) }) }) : null
         ] }) : null
-      ] }),
-      /* @__PURE__ */ jsx13(Entrance, { delay: 200, style: styles12.footer, children: /* @__PURE__ */ jsxs10(View12, { style: styles12.footerMark, children: [
-        /* @__PURE__ */ jsx13(View12, { style: [styles12.footerDot, { backgroundColor: brand }] }),
-        /* @__PURE__ */ jsx13(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-      ] }) })
-    ] }),
-    door ? /* @__PURE__ */ jsx13(Animated5.View, { pointerEvents: "auto", accessibilityViewIsModal: true, style: [StyleSheet14.absoluteFill, styles12.door, { backgroundColor: brand, opacity: doorT }], children: /* @__PURE__ */ jsxs10(
-      Animated5.View,
-      {
-        style: {
-          alignItems: "center",
-          gap: SPACE.lg,
-          transform: reduced ? [] : [{ scale: doorT.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }]
-        },
-        children: [
-          /* @__PURE__ */ jsx13(View12, { style: [styles12.doorPlaque, { backgroundColor: on.primary }], children: /* @__PURE__ */ jsx13(MartText, { variant: "display", color: brand, children: shopInitials(door.displayName) }) }),
-          /* @__PURE__ */ jsx13(MartText, { variant: "display", color: on.primary, style: { textAlign: "center" }, accessibilityRole: "header", children: door.displayName }),
-          /* @__PURE__ */ jsx13(MartText, { variant: "body", color: on.secondary, children: "Opening the shop\u2026" })
-        ]
-      }
-    ) }) : null
-  ] });
+      ]
+    }
+  );
 }
-var EDGE = SPACE.xxl;
-var styles12 = brandSheet5(() => StyleSheet14.create({
+var styles13 = brandSheet6(() => StyleSheet16.create({
   mark: { borderRadius: RADIUS.sm, alignItems: "center", justifyContent: "center", backgroundColor: tint(MART.fallbackPrimary, 0.1) },
   choice: {
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.md,
     minHeight: 64,
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: MART.paper,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: MART.paperElevated,
     borderWidth: 1,
     borderColor: MART.border
   },
-  problem: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm, padding: SPACE.md, borderRadius: RADIUS.md, backgroundColor: MART.dangerSurface },
-  door: { alignItems: "center", justifyContent: "center", padding: SPACE.xxl },
-  doorPlaque: { width: 96, height: 96, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center" },
-  // No page padding: the header and the card span full width and set their own EDGE inset, so their
-  // content shares one left line.
-  container: {
-    paddingHorizontal: 0,
-    paddingBottom: SPACE.lg
-  },
-  form: { flexGrow: 1 },
-  pass: {
-    paddingHorizontal: EDGE,
-    // Clears the status bar on both platforms: an iPhone's Dynamic Island needs far more room than Android's bar.
-    paddingTop: Platform3.select({ ios: 72, android: 40, default: 72 }),
-    paddingBottom: SPACE.xxxl,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    gap: SPACE.xs,
+  choiceText: { flex: 1, minWidth: 0, gap: 2 },
+  sectionLabel: { letterSpacing: 0.8, marginLeft: SPACE.xs },
+  createShopWrap: { alignSelf: "stretch" },
+  hero: {
     overflow: "hidden",
+    gap: SPACE.sm,
+    padding: SPACE.xl,
+    borderRadius: RADIUS.xl,
+    backgroundColor: MART.fallbackPrimary,
     shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 6
   },
-  orb: {
+  heroGlow: {
     position: "absolute",
-    borderRadius: 999
-  },
-  orbOne: { width: 180, height: 180, top: -70, right: -50 },
-  orbTwo: { width: 110, height: 110, top: 40, right: 60 },
-  glow: {
-    position: "absolute",
-    width: 320,
-    height: 320,
+    width: 220,
+    height: 220,
     borderRadius: 999,
-    top: -160,
-    left: -80,
-    opacity: 0.5
+    top: -90,
+    right: -70,
+    backgroundColor: "rgba(255,255,255,0.10)"
   },
-  // The plaque: a cream card the monogram is struck into, like a shop's nameplate.
-  plaque: {
-    width: 52,
-    height: 52,
-    borderRadius: RADIUS.md,
+  heroStore: { position: "absolute", right: -6, bottom: -10 },
+  heroBadge: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    shadowColor: MART.ink,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3
+    gap: 4,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.pill,
+    backgroundColor: MART.paperElevated
   },
-  plaqueMark: { letterSpacing: -0.5 },
-  passNames: { flex: 1, gap: 2 },
-  passTop: {
+  heroBadgeText: { letterSpacing: 0.8, fontWeight: "700" },
+  heroTitle: { marginTop: SPACE.xs },
+  heroCtaWrap: { alignSelf: "flex-start", marginTop: SPACE.sm },
+  heroCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.sm,
+    minHeight: 46,
+    paddingHorizontal: SPACE.xl,
+    borderRadius: RADIUS.pill,
+    backgroundColor: MART.paperElevated
+  },
+  heroCtaText: { fontSize: 15 },
+  orRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  orRule: { flex: 1, height: StyleSheet16.hairlineWidth, backgroundColor: MART.borderStrong },
+  createShop: {
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.md,
-    marginBottom: SPACE.lg
+    minHeight: 60,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: tint(MART.fallbackPrimary, 0.35),
+    backgroundColor: tint(MART.fallbackPrimary, 0.04)
   },
-  passMark: {
-    width: 44,
-    height: 44,
+  createShopIcon: {
+    width: 36,
+    height: 36,
     borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden"
+    backgroundColor: tint(MART.fallbackPrimary, 0.1)
   },
-  passMonogram: {
-    ...TYPE.label,
-    fontFamily: FONT.black,
-    fontWeight: WEIGHT.black
-  },
-  passEyebrow: { letterSpacing: 1.4, opacity: 0.85 },
-  passTitle: { letterSpacing: -1.2 },
-  passHint: { marginTop: SPACE.xs, maxWidth: 300 },
-  formBody: {
-    // card inset 16 + inner padding 12 = 28, so card content aligns with the header's EDGE (28).
-    gap: SPACE.lg,
-    marginTop: -32,
-    marginHorizontal: SPACE.lg,
-    paddingHorizontal: SPACE.md,
-    paddingTop: SPACE.xl,
-    paddingBottom: SPACE.xl,
-    backgroundColor: MART.paperElevated,
-    borderRadius: RADIUS.xl,
-    shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3
-  },
-  cardHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.sm },
-  cardFoot: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm, marginTop: SPACE.xs },
-  footDot: { width: 6, height: 6, borderRadius: 999, marginTop: 6 },
-  footText: { flex: 1, lineHeight: 17 },
-  submit: {
-    marginTop: SPACE.sm,
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4
-  },
-  footer: {
-    marginTop: "auto",
-    paddingTop: SPACE.xxl,
-    paddingHorizontal: SPACE.lg,
-    alignItems: "center",
-    gap: SPACE.lg
-  },
-  footerText: {
-    textAlign: "center",
-    maxWidth: 300
-  },
-  footerMark: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.sm
-  },
-  footerDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999
-  }
+  door: { alignItems: "center", justifyContent: "center", padding: SPACE.xxl },
+  doorPlaque: { width: 96, height: 96, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center" }
 }));
 
 // src/screens/PinLoginScreen.tsx
-import { useState as useState11 } from "react";
-import { StyleSheet as StyleSheet16, View as View14, TextInput as TextInput4, Alert as Alert2 } from "react-native";
+import { useState as useState12 } from "react";
+import { StyleSheet as StyleSheet18, View as View16, TextInput as TextInput4, Alert as Alert2 } from "react-native";
 import { Button as Button2, Text as Text5, theme as theme2 } from "@kiosk/ui";
 import { loginWithPin, loginWithPassword, fetchBranches } from "@kiosk/core";
 
 // src/components/AuthBackBar.tsx
-import { useEffect as useEffect10 } from "react";
+import { useEffect as useEffect11 } from "react";
 import {
   BackHandler,
   Platform as Platform4,
-  Pressable as Pressable6,
-  StatusBar,
-  StyleSheet as StyleSheet15,
-  View as View13
+  Pressable as Pressable7,
+  StatusBar as StatusBar2,
+  StyleSheet as StyleSheet17,
+  View as View15
 } from "react-native";
-import { Text as Text4, theme, brandSheet as brandSheet6 } from "@kiosk/ui";
-import { jsx as jsx14, jsxs as jsxs11 } from "react/jsx-runtime";
+import { Text as Text4, theme, brandSheet as brandSheet7 } from "@kiosk/ui";
+import { jsx as jsx16, jsxs as jsxs13 } from "react/jsx-runtime";
 function AuthBackBar({
   onBack,
   backLabel = "Back",
   onSecondary,
   secondaryLabel
 }) {
-  useEffect10(() => {
+  useEffect11(() => {
     if (!onBack) {
       return;
     }
@@ -3412,39 +3874,39 @@ function AuthBackBar({
     return () => sub.remove();
   }, [onBack]);
   if (!onBack && !onSecondary) {
-    return /* @__PURE__ */ jsx14(View13, { style: styles13.spacer });
+    return /* @__PURE__ */ jsx16(View15, { style: styles14.spacer });
   }
-  return /* @__PURE__ */ jsxs11(View13, { style: styles13.bar, children: [
-    onBack ? /* @__PURE__ */ jsx14(
-      Pressable6,
+  return /* @__PURE__ */ jsxs13(View15, { style: styles14.bar, children: [
+    onBack ? /* @__PURE__ */ jsx16(
+      Pressable7,
       {
         onPress: onBack,
         accessibilityRole: "button",
         accessibilityLabel: backLabel,
         hitSlop: 8,
-        style: ({ pressed }) => [styles13.hit, pressed && styles13.pressed],
-        children: /* @__PURE__ */ jsx14(Text4, { style: styles13.label, children: backLabel })
+        style: ({ pressed }) => [styles14.hit, pressed && styles14.pressed],
+        children: /* @__PURE__ */ jsx16(Text4, { style: styles14.label, children: backLabel })
       }
-    ) : /* @__PURE__ */ jsx14(View13, {}),
-    onSecondary && secondaryLabel ? /* @__PURE__ */ jsx14(
-      Pressable6,
+    ) : /* @__PURE__ */ jsx16(View15, {}),
+    onSecondary && secondaryLabel ? /* @__PURE__ */ jsx16(
+      Pressable7,
       {
         onPress: onSecondary,
         accessibilityRole: "button",
         accessibilityLabel: secondaryLabel,
         hitSlop: 8,
-        style: ({ pressed }) => [styles13.hit, pressed && styles13.pressed],
-        children: /* @__PURE__ */ jsx14(Text4, { style: styles13.secondary, children: secondaryLabel })
+        style: ({ pressed }) => [styles14.hit, pressed && styles14.pressed],
+        children: /* @__PURE__ */ jsx16(Text4, { style: styles14.secondary, children: secondaryLabel })
       }
     ) : null
   ] });
 }
-var styles13 = brandSheet6(() => StyleSheet15.create({
+var styles14 = brandSheet7(() => StyleSheet17.create({
   spacer: {
-    height: Platform4.OS === "android" ? StatusBar.currentHeight ?? 16 : 48
+    height: Platform4.OS === "android" ? StatusBar2.currentHeight ?? 16 : 48
   },
   bar: {
-    paddingTop: Platform4.OS === "android" ? (StatusBar.currentHeight ?? 12) + 8 : 52,
+    paddingTop: Platform4.OS === "android" ? (StatusBar2.currentHeight ?? 12) + 8 : 52,
     paddingBottom: theme.spacing.sm,
     flexDirection: "row",
     alignItems: "center",
@@ -3473,7 +3935,7 @@ var styles13 = brandSheet6(() => StyleSheet15.create({
 }));
 
 // src/screens/PinLoginScreen.tsx
-import { jsx as jsx15, jsxs as jsxs12 } from "react/jsx-runtime";
+import { jsx as jsx17, jsxs as jsxs14 } from "react/jsx-runtime";
 function PinLoginScreen({
   baseURL,
   branchId,
@@ -3484,11 +3946,11 @@ function PinLoginScreen({
   onBack,
   onChangeStore
 }) {
-  const [email, setEmail] = useState11("");
-  const [pin, setPin] = useState11("");
-  const [password, setPassword] = useState11("");
-  const [usePassword, setUsePassword] = useState11(false);
-  const [loading, setLoading] = useState11(false);
+  const [email, setEmail] = useState12("");
+  const [pin, setPin] = useState12("");
+  const [password, setPassword] = useState12("");
+  const [usePassword, setUsePassword] = useState12(false);
+  const [loading, setLoading] = useState12(false);
   const login = async () => {
     if (!email.trim()) return;
     setLoading(true);
@@ -3511,8 +3973,8 @@ function PinLoginScreen({
     }
   };
   const contextBits = [branchName, storeName].filter(Boolean).join(" \xB7 ");
-  return /* @__PURE__ */ jsxs12(View14, { style: styles14.container, children: [
-    /* @__PURE__ */ jsx15(
+  return /* @__PURE__ */ jsxs14(View16, { style: styles15.container, children: [
+    /* @__PURE__ */ jsx17(
       AuthBackBar,
       {
         onBack,
@@ -3521,13 +3983,13 @@ function PinLoginScreen({
         secondaryLabel: "Change store"
       }
     ),
-    /* @__PURE__ */ jsxs12(View14, { style: styles14.form, children: [
-      /* @__PURE__ */ jsx15(Text5, { variant: "h1", children: "Sign in" }),
-      contextBits ? /* @__PURE__ */ jsx15(Text5, { variant: "muted", style: styles14.context, children: contextBits }) : null,
-      /* @__PURE__ */ jsx15(
+    /* @__PURE__ */ jsxs14(View16, { style: styles15.form, children: [
+      /* @__PURE__ */ jsx17(Text5, { variant: "h1", children: "Sign in" }),
+      contextBits ? /* @__PURE__ */ jsx17(Text5, { variant: "muted", style: styles15.context, children: contextBits }) : null,
+      /* @__PURE__ */ jsx17(
         TextInput4,
         {
-          style: styles14.input,
+          style: styles15.input,
           placeholder: "Email",
           value: email,
           onChangeText: setEmail,
@@ -3536,20 +3998,20 @@ function PinLoginScreen({
           accessibilityLabel: "Email"
         }
       ),
-      usePassword ? /* @__PURE__ */ jsx15(
+      usePassword ? /* @__PURE__ */ jsx17(
         TextInput4,
         {
-          style: styles14.input,
+          style: styles15.input,
           placeholder: "Password",
           value: password,
           onChangeText: setPassword,
           secureTextEntry: true,
           accessibilityLabel: "Password"
         }
-      ) : /* @__PURE__ */ jsx15(
+      ) : /* @__PURE__ */ jsx17(
         TextInput4,
         {
-          style: styles14.input,
+          style: styles15.input,
           placeholder: "PIN",
           value: pin,
           onChangeText: setPin,
@@ -3559,20 +4021,20 @@ function PinLoginScreen({
           accessibilityLabel: "PIN"
         }
       ),
-      /* @__PURE__ */ jsx15(Button2, { title: loading ? "Signing in..." : "Sign in", onPress: login, disabled: loading }),
-      allowPassword && /* @__PURE__ */ jsx15(
+      /* @__PURE__ */ jsx17(Button2, { title: loading ? "Signing in..." : "Sign in", onPress: login, disabled: loading }),
+      allowPassword && /* @__PURE__ */ jsx17(
         Button2,
         {
           title: usePassword ? "Use PIN instead" : "Use password instead",
           variant: "secondary",
           onPress: () => setUsePassword((v) => !v),
-          style: styles14.secondary
+          style: styles15.secondary
         }
       )
     ] })
   ] });
 }
-var styles14 = StyleSheet16.create({
+var styles15 = StyleSheet18.create({
   container: {
     flex: 1,
     paddingHorizontal: theme2.spacing.lg,
@@ -3601,11 +4063,11 @@ var styles14 = StyleSheet16.create({
 });
 
 // src/screens/BranchSelectScreen.tsx
-import { useMemo as useMemo4 } from "react";
-import { Platform as Platform5, Pressable as Pressable7, ScrollView as ScrollView4, StyleSheet as StyleSheet17, View as View15 } from "react-native";
-import { Ionicons as Ionicons8 } from "@expo/vector-icons";
-import { brandSheet as brandSheet7 } from "@kiosk/ui";
-import { jsx as jsx16, jsxs as jsxs13 } from "react/jsx-runtime";
+import { useMemo as useMemo5 } from "react";
+import { StyleSheet as StyleSheet19, View as View17 } from "react-native";
+import { Ionicons as Ionicons10 } from "@expo/vector-icons";
+import { brandSheet as brandSheet8 } from "@kiosk/ui";
+import { jsx as jsx18, jsxs as jsxs15 } from "react/jsx-runtime";
 function BranchSelectScreen({
   branches,
   onSelect,
@@ -3615,217 +4077,88 @@ function BranchSelectScreen({
   backLabel = "Change store"
 }) {
   const brand = MART.fallbackPrimary;
-  const on = onFill(brand);
-  const initials = useMemo4(() => {
+  const initials = useMemo5(() => {
     const parts = (storeName ?? "Kiosk").trim().split(/\s+/).filter(Boolean);
     return (parts[0]?.[0] ?? "K").toUpperCase() + (parts[1]?.[0] ?? "").toUpperCase();
   }, [storeName]);
-  return /* @__PURE__ */ jsx16(Screen, { style: styles15.container, children: /* @__PURE__ */ jsxs13(ScrollView4, { contentContainerStyle: styles15.form, keyboardShouldPersistTaps: "handled", children: [
-    /* @__PURE__ */ jsxs13(Entrance, { delay: 0, style: [styles15.pass, { backgroundColor: brand }], children: [
-      /* @__PURE__ */ jsx16(View15, { style: [styles15.glow, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx16(View15, { style: [styles15.orb, styles15.orbOne, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx16(View15, { style: [styles15.orb, styles15.orbTwo, { backgroundColor: on.hairline }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsxs13(View15, { style: styles15.passTop, children: [
-        /* @__PURE__ */ jsxs13(View15, { style: styles15.passBrand, children: [
-          /* @__PURE__ */ jsx16(View15, { style: [styles15.plaque, { backgroundColor: on.primary }], children: /* @__PURE__ */ jsx16(MartText, { variant: "title", color: brand, style: styles15.plaqueMark, children: initials }) }),
-          /* @__PURE__ */ jsxs13(View15, { style: styles15.passNames, children: [
-            /* @__PURE__ */ jsx16(MartText, { variant: "shelf", color: on.secondary, numberOfLines: 1, style: styles15.passEyebrow, children: "STAFF \xB7 KIOSK" }),
-            /* @__PURE__ */ jsx16(MartText, { variant: "heading", color: on.primary, numberOfLines: 1, children: storeName ?? "Your shop" })
-          ] })
-        ] }),
-        onChangeStore ? /* @__PURE__ */ jsx16(
-          Pressable7,
+  const storeWords = useMemo5(
+    () => new Set(
+      (storeName ?? "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean)
+    ),
+    [storeName]
+  );
+  return /* @__PURE__ */ jsx18(
+    AuthFrame,
+    {
+      name: storeName ?? "Your shop",
+      initials,
+      action: onChangeStore ? { label: backLabel, icon: backLabel === "Sign out" ? "log-out-outline" : "swap-horizontal", onPress: onChangeStore } : null,
+      title,
+      subtitle: branches.length === 1 ? "One branch is open to you." : `${branches.length} branches are open to you.`,
+      footerNote: "Each branch keeps its own tills, stock and takings.",
+      children: branches.map((item, index) => {
+        const accent = zoneFor(item.id);
+        const words = item.name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+        const own = words.filter((word) => !storeWords.has(word.toLowerCase()));
+        const mark = (own.length > 0 ? own : words).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
+        return /* @__PURE__ */ jsx18(Entrance, { delay: 140 + Math.min(index, 6) * 50, children: /* @__PURE__ */ jsxs15(
+          PressableScale,
           {
-            onPress: onChangeStore,
+            scaleTo: 0.98,
+            onPress: () => onSelect(item),
             accessibilityRole: "button",
-            accessibilityLabel: backLabel,
-            hitSlop: 8,
-            style: ({ pressed }) => [
-              styles15.storeChip,
-              { borderColor: on.hairline, backgroundColor: on.wash },
-              pressed && styles15.pressed
-            ],
-            children: /* @__PURE__ */ jsx16(MartText, { variant: "shelf", color: on.primary, style: styles15.storeChipText, children: backLabel })
-          }
-        ) : null
-      ] }),
-      /* @__PURE__ */ jsx16(MartText, { variant: "display", color: on.primary, style: styles15.passTitle, children: title }),
-      /* @__PURE__ */ jsx16(MartText, { variant: "body", color: on.secondary, style: styles15.passHint, children: branches.length === 1 ? "One branch is open to you." : `You can work at ${branches.length} branches \u2014 choose one to open.` })
-    ] }),
-    /* @__PURE__ */ jsx16(Entrance, { delay: 90, style: styles15.list, children: branches.map((item) => {
-      const accent = zoneFor(item.id);
-      const storeWords = new Set(
-        (storeName ?? "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean)
-      );
-      const words = item.name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
-      const own = words.filter((word) => !storeWords.has(word.toLowerCase()));
-      const mark = (own.length > 0 ? own : words).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
-      return /* @__PURE__ */ jsxs13(
-        Pressable7,
-        {
-          onPress: () => onSelect(item),
-          accessibilityRole: "button",
-          accessibilityLabel: `Open branch ${item.name}`,
-          style: ({ pressed }) => [styles15.place, pressed && styles15.placePressed],
-          children: [
-            /* @__PURE__ */ jsx16(View15, { style: [styles15.placeWell, { backgroundColor: tint(accent, 0.16) }], children: /* @__PURE__ */ jsx16(MartText, { variant: "display", color: tint(MART.ink, 0.62), style: styles15.placeMark, children: mark }) }),
-            /* @__PURE__ */ jsxs13(View15, { style: styles15.placeBody, children: [
-              /* @__PURE__ */ jsxs13(View15, { style: styles15.placeText, children: [
-                /* @__PURE__ */ jsx16(MartText, { variant: "heading", numberOfLines: 2, children: item.name }),
-                item.code ? /* @__PURE__ */ jsx16(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, children: item.code }) : /* @__PURE__ */ jsx16(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, children: "Open this till" })
+            accessibilityLabel: `Open branch ${item.name}`,
+            style: styles16.place,
+            children: [
+              /* @__PURE__ */ jsx18(View17, { style: [styles16.placeMark, { backgroundColor: tint(accent, 0.18) }], children: /* @__PURE__ */ jsx18(MartText, { variant: "label", color: tint(MART.ink, 0.75), children: mark }) }),
+              /* @__PURE__ */ jsxs15(View17, { style: styles16.placeText, children: [
+                /* @__PURE__ */ jsx18(MartText, { variant: "heading", numberOfLines: 1, children: item.name }),
+                /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, children: item.code || "Open this till" })
               ] }),
-              /* @__PURE__ */ jsx16(View15, { style: [styles15.placeGo, { backgroundColor: tint(brand, 0.1) }], children: /* @__PURE__ */ jsx16(Ionicons8, { name: "arrow-forward", size: 16, color: brand }) })
-            ] })
-          ]
-        },
-        item.id
-      );
-    }) }),
-    /* @__PURE__ */ jsxs13(Entrance, { delay: 180, style: styles15.footer, children: [
-      /* @__PURE__ */ jsx16(MartText, { variant: "meta", color: MART.inkQuiet, style: styles15.footerText, children: "Each branch keeps its own tills, stock and takings." }),
-      /* @__PURE__ */ jsxs13(View15, { style: styles15.footerMark, children: [
-        /* @__PURE__ */ jsx16(View15, { style: [styles15.footerDot, { backgroundColor: brand }] }),
-        /* @__PURE__ */ jsx16(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-      ] })
-    ] })
-  ] }) });
+              /* @__PURE__ */ jsx18(View17, { style: [styles16.placeGo, { backgroundColor: tint(brand, 0.1) }], children: /* @__PURE__ */ jsx18(Ionicons10, { name: "arrow-forward", size: 16, color: brand }) })
+            ]
+          }
+        ) }, item.id);
+      })
+    }
+  );
 }
-var EDGE2 = SPACE.xxl;
-var styles15 = brandSheet7(() => StyleSheet17.create({
-  container: { paddingHorizontal: 0, paddingBottom: SPACE.lg },
-  form: { flexGrow: 1 },
-  pass: {
-    paddingHorizontal: EDGE2,
-    // Clears the status bar on both platforms: an iPhone's Dynamic Island needs far more room than Android's bar.
-    paddingTop: Platform5.select({ ios: 72, android: 40, default: 72 }),
-    paddingBottom: SPACE.xxxl,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    gap: SPACE.xs,
-    overflow: "hidden",
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6
-  },
-  glow: { position: "absolute", width: 320, height: 320, borderRadius: 999, top: -160, left: -80, opacity: 0.5 },
-  orb: { position: "absolute", borderRadius: 999 },
-  orbOne: { width: 180, height: 180, top: -70, right: -50 },
-  orbTwo: { width: 110, height: 110, top: 40, right: 60 },
-  passTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACE.md,
-    marginBottom: SPACE.lg
-  },
-  passBrand: { flex: 1, flexDirection: "row", alignItems: "center", gap: SPACE.md },
-  plaque: {
-    width: 52,
-    height: 52,
-    borderRadius: RADIUS.md,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: MART.ink,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3
-  },
-  plaqueMark: { letterSpacing: -0.5 },
-  passNames: { flex: 1, gap: 2 },
-  passEyebrow: { letterSpacing: 1.4, opacity: 0.85 },
+var styles16 = brandSheet8(() => StyleSheet19.create({
   place: {
-    borderRadius: RADIUS.xl,
-    backgroundColor: MART.paperElevated,
-    overflow: "hidden",
-    shadowColor: MART.ink,
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3
-  },
-  placePressed: { transform: [{ scale: 0.985 }], shadowOpacity: 0.16 },
-  placeWell: { height: 72, alignItems: "center", justifyContent: "center" },
-  placeMark: { letterSpacing: -1 },
-  placeBody: { flexDirection: "row", alignItems: "center", gap: SPACE.md, padding: SPACE.md },
-  placeText: { flex: 1, gap: 2 },
-  placeGo: {
-    width: 34,
-    height: 34,
-    borderRadius: RADIUS.pill,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  passRing: { width: 56, height: 56, borderRadius: 999, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  passMark: { width: 44, height: 44, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  passMonogram: { ...TYPE.label, fontFamily: FONT.black },
-  passStore: { flex: 1 },
-  passTitle: {},
-  passHint: {},
-  storeChip: {
-    minHeight: 34,
-    justifyContent: "center",
-    paddingHorizontal: SPACE.md,
-    borderWidth: 1,
-    borderRadius: RADIUS.pill
-  },
-  storeChipText: { letterSpacing: 0.2 },
-  pressed: { opacity: 0.6 },
-  // The branches ride up into the header's curve as a column of place cards, each one its own object.
-  list: {
-    marginTop: SPACE.md,
-    marginHorizontal: SPACE.lg,
-    gap: SPACE.md
-  },
-  row: {
-    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.md,
-    paddingVertical: SPACE.lg,
-    paddingHorizontal: SPACE.sm
+    minHeight: 64,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: MART.border,
+    backgroundColor: MART.paperElevated
   },
-  rowPressed: { opacity: 0.55 },
-  rowDot: { width: 10, height: 10, borderRadius: RADIUS.pill },
-  rowBody: { flex: 1, gap: SPACE.xxs },
-  // A hairline between rows, inset so it clears the dot and the chevron.
-  rowRule: {
-    position: "absolute",
-    left: SPACE.sm + 10 + SPACE.md,
-    right: SPACE.sm,
-    bottom: 0,
-    height: 1,
-    backgroundColor: MART.border
-  },
-  footer: { marginTop: "auto", paddingTop: SPACE.xxl, paddingHorizontal: SPACE.lg, alignItems: "center", gap: SPACE.lg },
-  footerText: { textAlign: "center", maxWidth: 300 },
-  footerMark: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 }
+  placeMark: { width: 44, height: 44, borderRadius: RADIUS.sm, alignItems: "center", justifyContent: "center" },
+  placeText: { flex: 1, minWidth: 0, gap: 2 },
+  placeGo: { width: 32, height: 32, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center" }
 }));
 
 // src/screens/WhiteLabelErrorScreen.tsx
-import { StyleSheet as StyleSheet18, View as View16 } from "react-native";
-import { Ionicons as Ionicons9 } from "@expo/vector-icons";
+import { StyleSheet as StyleSheet20, View as View18 } from "react-native";
+import { Ionicons as Ionicons11 } from "@expo/vector-icons";
 import { getTenantDisplayName } from "@kiosk/core";
-import { jsx as jsx17, jsxs as jsxs14 } from "react/jsx-runtime";
+import { jsx as jsx19, jsxs as jsxs16 } from "react/jsx-runtime";
 function WhiteLabelErrorScreen({ message, onRetry }) {
   const displayName = getTenantDisplayName();
-  return /* @__PURE__ */ jsx17(Screen, { children: /* @__PURE__ */ jsxs14(View16, { style: styles16.content, children: [
-    /* @__PURE__ */ jsxs14(Entrance, { delay: 0, style: styles16.card, children: [
-      /* @__PURE__ */ jsx17(View16, { style: [styles16.badge, { backgroundColor: tint(MART.danger, 0.12) }], children: /* @__PURE__ */ jsx17(Ionicons9, { name: "cloud-offline-outline", size: 30, color: MART.danger }) }),
-      /* @__PURE__ */ jsx17(MartText, { variant: "title", accessibilityRole: "header", style: styles16.title, children: displayName ?? "Store unavailable" }),
-      /* @__PURE__ */ jsx17(MartText, { variant: "body", color: MART.inkMuted, style: styles16.message, children: message }),
-      /* @__PURE__ */ jsx17(MartButton, { label: "Try again", onPress: onRetry, style: styles16.retry })
+  return /* @__PURE__ */ jsx19(Screen, { children: /* @__PURE__ */ jsxs16(View18, { style: styles17.content, children: [
+    /* @__PURE__ */ jsxs16(Entrance, { delay: 0, style: styles17.card, children: [
+      /* @__PURE__ */ jsx19(View18, { style: [styles17.badge, { backgroundColor: tint(MART.danger, 0.12) }], children: /* @__PURE__ */ jsx19(Ionicons11, { name: "cloud-offline-outline", size: 30, color: MART.danger }) }),
+      /* @__PURE__ */ jsx19(MartText, { variant: "title", accessibilityRole: "header", style: styles17.title, children: displayName ?? "Store unavailable" }),
+      /* @__PURE__ */ jsx19(MartText, { variant: "body", color: MART.inkMuted, style: styles17.message, children: message }),
+      /* @__PURE__ */ jsx19(MartButton, { label: "Try again", onPress: onRetry, style: styles17.retry })
     ] }),
-    /* @__PURE__ */ jsxs14(View16, { style: styles16.footerMark, children: [
-      /* @__PURE__ */ jsx17(View16, { style: [styles16.footerDot, { backgroundColor: MART.fallbackPrimary }] }),
-      /* @__PURE__ */ jsx17(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-    ] })
+    /* @__PURE__ */ jsx19(Entrance, { delay: 120, style: styles17.footerMark, children: /* @__PURE__ */ jsx19(PoweredByKiosk, {}) })
   ] }) });
 }
-var styles16 = StyleSheet18.create({
+var styles17 = StyleSheet20.create({
   content: {
     flex: 1,
     justifyContent: "center",
@@ -3838,10 +4171,12 @@ var styles16 = StyleSheet18.create({
     padding: SPACE.xxl,
     backgroundColor: MART.paperElevated,
     borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet20.hairlineWidth,
+    borderColor: MART.border,
     shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 3
   },
   badge: {
@@ -3854,14 +4189,13 @@ var styles16 = StyleSheet18.create({
   title: { textAlign: "center" },
   message: { textAlign: "center" },
   retry: { alignSelf: "stretch", marginTop: SPACE.sm },
-  footerMark: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 }
+  footerMark: { alignItems: "center" }
 });
 
 // src/screens/SetStockScreen.tsx
-import { useCallback as useCallback8, useEffect as useEffect11, useRef as useRef9, useState as useState12 } from "react";
-import { ScrollView as ScrollView5, StyleSheet as StyleSheet19, TextInput as TextInput5, View as View17 } from "react-native";
-import { Ionicons as Ionicons10 } from "@expo/vector-icons";
+import { useCallback as useCallback8, useEffect as useEffect12, useRef as useRef10, useState as useState13 } from "react";
+import { ScrollView as ScrollView4, StyleSheet as StyleSheet21, TextInput as TextInput5, View as View19 } from "react-native";
+import { Ionicons as Ionicons12 } from "@expo/vector-icons";
 import {
   batchDecreaseBody,
   classifyWrite,
@@ -3874,8 +4208,8 @@ import {
   qtyProblemWords,
   stockIncreaseBody
 } from "@kiosk/core";
-import { brandSheet as brandSheet8 } from "@kiosk/ui";
-import { Fragment as Fragment4, jsx as jsx18, jsxs as jsxs15 } from "react/jsx-runtime";
+import { brandSheet as brandSheet9 } from "@kiosk/ui";
+import { Fragment as Fragment4, jsx as jsx20, jsxs as jsxs17 } from "react/jsx-runtime";
 var PROBLEM_WORDS = {
   current_unknown: "The shelf count is not known for this item here, so it cannot be set.",
   pack_variant: "This is a pack. Change the stock of its main item instead."
@@ -3918,11 +4252,11 @@ async function perform(api, branchId, item, plan) {
   return { ok: true };
 }
 function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }) {
-  const [step, setStep] = useState12(itemId ? { name: "done", item: null, tone: "ok", words: "Loading\u2026" } : { name: "pick" });
-  const [typed, setTyped] = useState12("");
-  const [error, setError] = useState12(null);
-  const [busy, setBusy] = useState12(false);
-  const working = useRef9(false);
+  const [step, setStep] = useState13(itemId ? { name: "done", item: null, tone: "ok", words: "Loading\u2026" } : { name: "pick" });
+  const [typed, setTyped] = useState13("");
+  const [error, setError] = useState13(null);
+  const [busy, setBusy] = useState13(false);
+  const working = useRef10(false);
   const guard = useCallback8(async (job) => {
     if (working.current) return;
     working.current = true;
@@ -3953,7 +4287,7 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
     }),
     [api, branchId, guard]
   );
-  useEffect11(() => {
+  useEffect12(() => {
     if (itemId) void open(itemId);
   }, [itemId, open]);
   const review = useCallback8(
@@ -4046,10 +4380,10 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
     [api, branchId, guard]
   );
   if (step.name === "pick") {
-    return /* @__PURE__ */ jsxs15(View17, { style: inline ? styles17.fillInline : styles17.fill, children: [
-      !inline ? /* @__PURE__ */ jsx18(Gloss, {}) : null,
-      error ? /* @__PURE__ */ jsx18(View17, { style: styles17.banner, children: /* @__PURE__ */ jsx18(NoteLine, { tone: "danger", words: error }) }) : null,
-      /* @__PURE__ */ jsx18(
+    return /* @__PURE__ */ jsxs17(View19, { style: inline ? styles18.fillInline : styles18.fill, children: [
+      !inline ? /* @__PURE__ */ jsx20(Gloss, {}) : null,
+      error ? /* @__PURE__ */ jsx20(View19, { style: styles18.banner, children: /* @__PURE__ */ jsx20(NoteLine, { tone: "danger", words: error }) }) : null,
+      /* @__PURE__ */ jsx20(
         ItemPicker,
         {
           api,
@@ -4062,21 +4396,21 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
     ] });
   }
   const shown = step.item;
-  return /* @__PURE__ */ jsxs15(View17, { style: inline ? styles17.fillInline : styles17.fill, children: [
-    !inline ? /* @__PURE__ */ jsx18(Gloss, {}) : null,
-    /* @__PURE__ */ jsxs15(ScrollView5, { contentContainerStyle: styles17.body, keyboardShouldPersistTaps: "handled", children: [
-      shown ? /* @__PURE__ */ jsxs15(View17, { style: [styles17.card, styles17.itemCard], children: [
-        /* @__PURE__ */ jsx18(View17, { style: [styles17.mark, { backgroundColor: tint(zoneFor(shown.name), 0.18) }], children: /* @__PURE__ */ jsx18(MartText, { variant: "label", color: tint(MART.ink, 0.66), children: initialsOf2(shown.name) }) }),
-        /* @__PURE__ */ jsxs15(View17, { style: styles17.itemText, children: [
-          /* @__PURE__ */ jsx18(MartText, { variant: "title", numberOfLines: 2, children: itemLabel2(shown) }),
-          /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, children: shown.onHandUnits === null ? "Shelf count not known" : `${formatQty3(shown.onHandUnits)} on the shelf now` })
+  return /* @__PURE__ */ jsxs17(View19, { style: inline ? styles18.fillInline : styles18.fill, children: [
+    !inline ? /* @__PURE__ */ jsx20(Gloss, {}) : null,
+    /* @__PURE__ */ jsxs17(ScrollView4, { contentContainerStyle: styles18.body, keyboardShouldPersistTaps: "handled", children: [
+      shown ? /* @__PURE__ */ jsxs17(View19, { style: [styles18.card, styles18.itemCard], children: [
+        /* @__PURE__ */ jsx20(View19, { style: [styles18.mark, { backgroundColor: tint(zoneFor(shown.name), 0.18) }], children: /* @__PURE__ */ jsx20(MartText, { variant: "label", color: tint(MART.ink, 0.66), children: initialsOf2(shown.name) }) }),
+        /* @__PURE__ */ jsxs17(View19, { style: styles18.itemText, children: [
+          /* @__PURE__ */ jsx20(MartText, { variant: "title", numberOfLines: 2, children: itemLabel2(shown) }),
+          /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, children: shown.onHandUnits === null ? "Shelf count not known" : `${formatQty3(shown.onHandUnits)} on the shelf now` })
         ] })
-      ] }) : /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, children: "Loading\u2026" }),
-      error ? /* @__PURE__ */ jsx18(NoteLine, { tone: "danger", words: error }) : null,
-      step.name === "edit" ? /* @__PURE__ */ jsxs15(Fragment4, { children: [
-        /* @__PURE__ */ jsx18(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles17.eyebrow, children: "HOW MANY DID YOU COUNT?" }),
-        /* @__PURE__ */ jsxs15(View17, { style: styles17.countRow, children: [
-          /* @__PURE__ */ jsx18(
+      ] }) : /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, children: "Loading\u2026" }),
+      error ? /* @__PURE__ */ jsx20(NoteLine, { tone: "danger", words: error }) : null,
+      step.name === "edit" ? /* @__PURE__ */ jsxs17(Fragment4, { children: [
+        /* @__PURE__ */ jsx20(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles18.eyebrow, children: "HOW MANY DID YOU COUNT?" }),
+        /* @__PURE__ */ jsxs17(View19, { style: styles18.countRow, children: [
+          /* @__PURE__ */ jsx20(
             TextInput5,
             {
               value: typed,
@@ -4089,24 +4423,24 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
               selectTextOnFocus: true,
               onSubmitEditing: () => void review(step.item),
               accessibilityLabel: "How many did you count",
-              style: styles17.field
+              style: styles18.field
             }
           ),
-          /* @__PURE__ */ jsx18(
+          /* @__PURE__ */ jsx20(
             PressableScale,
             {
               onPress: () => void review(step.item),
               disabled: busy || typed.trim() === "",
               scaleTo: 0.94,
-              style: [styles17.tick, (busy || typed.trim() === "") && styles17.tickOff],
+              style: [styles18.tick, (busy || typed.trim() === "") && styles18.tickOff],
               accessibilityRole: "button",
               accessibilityLabel: "Save this count",
-              children: /* @__PURE__ */ jsx18(Ionicons10, { name: "checkmark", size: 26, color: MART.paper })
+              children: /* @__PURE__ */ jsx20(Ionicons12, { name: "checkmark", size: 26, color: MART.paper })
             }
           )
         ] }),
-        /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, children: step.item.weighed ? "Fractions are allowed for this item." : "Whole numbers only." }),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, children: step.item.weighed ? "Fractions are allowed for this item." : "Whole numbers only." }),
+        /* @__PURE__ */ jsx20(
           PressableScale,
           {
             onPress: () => {
@@ -4114,42 +4448,42 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
               setStep({ name: "pick" });
             },
             scaleTo: 0.98,
-            style: styles17.quietBtn,
+            style: styles18.quietBtn,
             accessibilityRole: "button",
             accessibilityLabel: "Pick another item",
-            children: /* @__PURE__ */ jsx18(MartText, { variant: "label", color: MART.inkMuted, style: styles17.quietLabel, children: "Pick another item" })
+            children: /* @__PURE__ */ jsx20(MartText, { variant: "label", color: MART.inkMuted, style: styles18.quietLabel, children: "Pick another item" })
           }
         )
       ] }) : null,
-      step.name === "confirm" ? /* @__PURE__ */ jsxs15(Fragment4, { children: [
-        /* @__PURE__ */ jsxs15(View17, { style: styles17.changeCard, children: [
-          /* @__PURE__ */ jsx18(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles17.eyebrow, children: step.plan.kind === "increase" ? "COUNTED MORE THAN THE SYSTEM HELD" : "COUNTED LESS THAN THE SYSTEM HELD" }),
-          /* @__PURE__ */ jsxs15(View17, { style: styles17.changeRow, children: [
-            /* @__PURE__ */ jsx18(MartText, { variant: "display", color: step.plan.kind === "increase" ? MART.success : MART.warning, children: `${step.plan.kind === "increase" ? "+" : "\u2212"}${formatQty3(step.plan.units)}` }),
-            /* @__PURE__ */ jsxs15(View17, { style: styles17.changeFrom, children: [
-              /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, children: `${formatQty3(step.basisUnits)} now` }),
-              /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, children: `${formatQty3(step.targetUnits)} after` })
+      step.name === "confirm" ? /* @__PURE__ */ jsxs17(Fragment4, { children: [
+        /* @__PURE__ */ jsxs17(View19, { style: styles18.changeCard, children: [
+          /* @__PURE__ */ jsx20(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles18.eyebrow, children: step.plan.kind === "increase" ? "COUNTED MORE THAN THE SYSTEM HELD" : "COUNTED LESS THAN THE SYSTEM HELD" }),
+          /* @__PURE__ */ jsxs17(View19, { style: styles18.changeRow, children: [
+            /* @__PURE__ */ jsx20(MartText, { variant: "display", color: step.plan.kind === "increase" ? MART.success : MART.warning, children: `${step.plan.kind === "increase" ? "+" : "\u2212"}${formatQty3(step.plan.units)}` }),
+            /* @__PURE__ */ jsxs17(View19, { style: styles18.changeFrom, children: [
+              /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, children: `${formatQty3(step.basisUnits)} now` }),
+              /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, children: `${formatQty3(step.targetUnits)} after` })
             ] })
           ] })
         ] }),
-        /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: MART.inkQuiet, style: styles17.note, children: "This changes the shop's stock records. The change is checked against the shelf once more just before it is sent." }),
-        /* @__PURE__ */ jsx18(MartButton, { label: busy ? "Working\u2026" : "Confirm", onPress: () => void apply(step), disabled: busy, busy }),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: MART.inkQuiet, style: styles18.note, children: "This changes the shop's stock records. The change is checked against the shelf once more just before it is sent." }),
+        /* @__PURE__ */ jsx20(MartButton, { label: busy ? "Working\u2026" : "Confirm", onPress: () => void apply(step), disabled: busy, busy }),
+        /* @__PURE__ */ jsx20(
           PressableScale,
           {
             onPress: () => setStep({ name: "edit", item: step.item }),
             disabled: busy,
             scaleTo: 0.98,
-            style: [styles17.quietBtn, busy && styles17.dim],
+            style: [styles18.quietBtn, busy && styles18.dim],
             accessibilityRole: "button",
             accessibilityLabel: "Back",
-            children: /* @__PURE__ */ jsx18(MartText, { variant: "label", color: MART.inkMuted, style: styles17.quietLabel, children: "Back" })
+            children: /* @__PURE__ */ jsx20(MartText, { variant: "label", color: MART.inkMuted, style: styles18.quietLabel, children: "Back" })
           }
         )
       ] }) : null,
-      step.name === "done" ? /* @__PURE__ */ jsxs15(Fragment4, { children: [
-        step.item ? /* @__PURE__ */ jsx18(NoteLine, { tone: step.tone, words: step.words }) : null,
-        step.item ? /* @__PURE__ */ jsx18(
+      step.name === "done" ? /* @__PURE__ */ jsxs17(Fragment4, { children: [
+        step.item ? /* @__PURE__ */ jsx20(NoteLine, { tone: step.tone, words: step.words }) : null,
+        step.item ? /* @__PURE__ */ jsx20(
           MartButton,
           {
             label: "Set another item",
@@ -4165,19 +4499,19 @@ function SetStockScreen({ api, branchId, renderScanner, itemId, inline = false }
 }
 function NoteLine({ tone, words }) {
   const colour = tone === "danger" ? MART.danger : tone === "warn" ? MART.warning : tone === "ok" ? MART.success : MART.inkMuted;
-  return /* @__PURE__ */ jsxs15(View17, { style: [styles17.noteLine, { backgroundColor: tint(colour, 0.08) }], children: [
-    /* @__PURE__ */ jsx18(
-      Ionicons10,
+  return /* @__PURE__ */ jsxs17(View19, { style: [styles18.noteLine, { backgroundColor: tint(colour, 0.08) }], children: [
+    /* @__PURE__ */ jsx20(
+      Ionicons12,
       {
         name: tone === "danger" ? "alert-circle" : tone === "warn" ? "warning" : tone === "ok" ? "checkmark-circle" : "information-circle",
         size: 15,
         color: colour
       }
     ),
-    /* @__PURE__ */ jsx18(MartText, { variant: "meta", color: colour, style: { flex: 1 }, children: words })
+    /* @__PURE__ */ jsx20(MartText, { variant: "meta", color: colour, style: { flex: 1 }, children: words })
   ] });
 }
-var styles17 = brandSheet8(() => StyleSheet19.create({
+var styles18 = brandSheet9(() => StyleSheet21.create({
   noteLine: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10, borderRadius: RADIUS.md },
   changeCard: {
     gap: 6,
@@ -4240,8 +4574,8 @@ var styles17 = brandSheet8(() => StyleSheet19.create({
 }));
 
 // src/screens/SpoilsScreen.tsx
-import { useCallback as useCallback9, useEffect as useEffect12, useMemo as useMemo5, useRef as useRef10, useState as useState13 } from "react";
-import { Pressable as Pressable8, ScrollView as ScrollView6, StyleSheet as StyleSheet20, TextInput as TextInput6, View as View18 } from "react-native";
+import { useCallback as useCallback9, useEffect as useEffect13, useMemo as useMemo6, useRef as useRef11, useState as useState14 } from "react";
+import { Pressable as Pressable8, ScrollView as ScrollView5, StyleSheet as StyleSheet22, TextInput as TextInput6, View as View20 } from "react-native";
 import {
   addSpoil,
   beginSending,
@@ -4268,8 +4602,8 @@ import {
   tenantKeeper,
   wastageBody
 } from "@kiosk/core";
-import { Banner as Banner2, brandSheet as brandSheet9 } from "@kiosk/ui";
-import { Fragment as Fragment5, jsx as jsx19, jsxs as jsxs16 } from "react/jsx-runtime";
+import { Banner as Banner2, brandSheet as brandSheet10 } from "@kiosk/ui";
+import { Fragment as Fragment5, jsx as jsx21, jsxs as jsxs18 } from "react/jsx-runtime";
 var CODEC = {
   initial: null,
   parse: (text, now) => decodeSpoils(text, now),
@@ -4282,29 +4616,29 @@ var ADD_WORDS = {
   busy: "That item is being written off right now."
 };
 function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem }) {
-  const keeper = useMemo5(() => tenantKeeper("spoils", tenantId, CODEC), [tenantId]);
+  const keeper = useMemo6(() => tenantKeeper("spoils", tenantId, CODEC), [tenantId]);
   const kept = useKept(keeper);
-  const owner = useMemo5(() => ({ ownerId, branchId }), [ownerId, branchId]);
-  const [view, setView] = useState13("list");
-  const [prompt, setPrompt] = useState13(null);
-  const [typed, setTyped] = useState13("");
-  const [note, setNote] = useState13(null);
-  const [confirming, setConfirming] = useState13(false);
-  const [choose, setChoose] = useState13(false);
-  const [busy, setBusy] = useState13(false);
-  const working = useRef10(false);
-  const mounted = useRef10(true);
-  useEffect12(() => {
+  const owner = useMemo6(() => ({ ownerId, branchId }), [ownerId, branchId]);
+  const [view, setView] = useState14("list");
+  const [prompt, setPrompt] = useState14(null);
+  const [typed, setTyped] = useState14("");
+  const [note, setNote] = useState14(null);
+  const [confirming, setConfirming] = useState14(false);
+  const [choose, setChoose] = useState14(false);
+  const [busy, setBusy] = useState14(false);
+  const working = useRef11(false);
+  const mounted = useRef11(true);
+  useEffect13(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  useEffect12(() => {
+  useEffect13(() => {
     if (!kept.ready) return;
     keeper.update((list2) => list2 && (list2.ownerId !== ownerId || list2.branchId !== branchId) ? claimSpoils(list2, owner, Date.now()) : list2);
   }, [kept.ready, keeper, ownerId, branchId, owner]);
-  useEffect12(() => {
+  useEffect13(() => {
     if (kept.ready && addItem) {
       setPrompt({ kind: "add", item: addItem });
       setTyped("1");
@@ -4442,32 +4776,32 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
     [api, guard, keeper]
   );
   if (kept.failed) {
-    return /* @__PURE__ */ jsxs16(View18, { style: styles18.fill, children: [
-      /* @__PURE__ */ jsx19(Gloss, {}),
-      /* @__PURE__ */ jsxs16(View18, { style: styles18.body, children: [
-        /* @__PURE__ */ jsx19(Banner2, { tone: "danger", children: "Could not read what is saved on this phone. Nothing was changed." }),
-        /* @__PURE__ */ jsx19(MartButton, { label: "Try again", onPress: kept.retry })
+    return /* @__PURE__ */ jsxs18(View20, { style: styles19.fill, children: [
+      /* @__PURE__ */ jsx21(Gloss, {}),
+      /* @__PURE__ */ jsxs18(View20, { style: styles19.body, children: [
+        /* @__PURE__ */ jsx21(Banner2, { tone: "danger", children: "Could not read what is saved on this phone. Nothing was changed." }),
+        /* @__PURE__ */ jsx21(MartButton, { label: "Try again", onPress: kept.retry })
       ] })
     ] });
   }
   if (!kept.ready) {
-    return /* @__PURE__ */ jsxs16(View18, { style: styles18.fill, children: [
-      /* @__PURE__ */ jsx19(Gloss, {}),
-      /* @__PURE__ */ jsx19(MartText, { variant: "meta", color: MART.inkQuiet, style: styles18.body, children: "Reading what is saved on this phone\u2026" })
+    return /* @__PURE__ */ jsxs18(View20, { style: styles19.fill, children: [
+      /* @__PURE__ */ jsx21(Gloss, {}),
+      /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.inkQuiet, style: styles19.body, children: "Reading what is saved on this phone\u2026" })
     ] });
   }
   if (view === "add") {
     if (prompt) {
       const name = prompt.kind === "add" ? itemLabel3(prompt.item) : prompt.line.name;
       const weighed = prompt.kind === "add" ? prompt.item.weighed : prompt.line.weighed;
-      return /* @__PURE__ */ jsxs16(View18, { style: styles18.fill, children: [
-        /* @__PURE__ */ jsx19(Gloss, {}),
-        /* @__PURE__ */ jsxs16(ScrollView6, { contentContainerStyle: styles18.body, keyboardShouldPersistTaps: "handled", children: [
-          /* @__PURE__ */ jsx19(View18, { style: styles18.card, children: /* @__PURE__ */ jsx19(MartText, { variant: "title", children: name }) }),
-          note ? /* @__PURE__ */ jsx19(Banner2, { tone: note.tone, children: note.text }) : null,
-          /* @__PURE__ */ jsxs16(View18, { style: styles18.card, children: [
-            /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, children: "How many are being written off?" }),
-            /* @__PURE__ */ jsx19(
+      return /* @__PURE__ */ jsxs18(View20, { style: styles19.fill, children: [
+        /* @__PURE__ */ jsx21(Gloss, {}),
+        /* @__PURE__ */ jsxs18(ScrollView5, { contentContainerStyle: styles19.body, keyboardShouldPersistTaps: "handled", children: [
+          /* @__PURE__ */ jsx21(View20, { style: styles19.card, children: /* @__PURE__ */ jsx21(MartText, { variant: "title", children: name }) }),
+          note ? /* @__PURE__ */ jsx21(Banner2, { tone: note.tone, children: note.text }) : null,
+          /* @__PURE__ */ jsxs18(View20, { style: styles19.card, children: [
+            /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, children: "How many are being written off?" }),
+            /* @__PURE__ */ jsx21(
               TextInput6,
               {
                 value: typed,
@@ -4475,13 +4809,13 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
                 keyboardType: "decimal-pad",
                 placeholder: "0",
                 placeholderTextColor: MART.inkQuiet,
-                style: styles18.field
+                style: styles19.field
               }
             ),
-            /* @__PURE__ */ jsx19(MartText, { variant: "meta", color: MART.inkQuiet, children: weighed ? "This item can be counted in fractions." : "Whole numbers only." })
+            /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.inkQuiet, children: weighed ? "This item can be counted in fractions." : "Whole numbers only." })
           ] }),
-          /* @__PURE__ */ jsx19(MartButton, { label: prompt.kind === "add" ? "Add to the list" : "Save", onPress: submitPrompt }),
-          prompt.kind === "edit" ? /* @__PURE__ */ jsx19(
+          /* @__PURE__ */ jsx21(MartButton, { label: prompt.kind === "add" ? "Add to the list" : "Save", onPress: submitPrompt }),
+          prompt.kind === "edit" ? /* @__PURE__ */ jsx21(
             PressableScale,
             {
               onPress: () => {
@@ -4490,13 +4824,13 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
                 setView("list");
               },
               scaleTo: 0.98,
-              style: styles18.dangerBtn,
+              style: styles19.dangerBtn,
               accessibilityRole: "button",
               accessibilityLabel: "Take it off the list",
-              children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.danger, style: styles18.actionLabel, children: "Take it off the list" })
+              children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.danger, style: styles19.actionLabel, children: "Take it off the list" })
             }
           ) : null,
-          /* @__PURE__ */ jsx19(
+          /* @__PURE__ */ jsx21(
             PressableScale,
             {
               onPress: () => {
@@ -4505,22 +4839,22 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
                 setView("list");
               },
               scaleTo: 0.98,
-              style: styles18.quietBtn,
+              style: styles19.quietBtn,
               accessibilityRole: "button",
               accessibilityLabel: "Cancel",
-              children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, style: styles18.actionLabel, children: "Cancel" })
+              children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, style: styles19.actionLabel, children: "Cancel" })
             }
           )
         ] })
       ] });
     }
-    return /* @__PURE__ */ jsxs16(View18, { style: styles18.fill, children: [
-      /* @__PURE__ */ jsx19(Gloss, {}),
-      /* @__PURE__ */ jsxs16(View18, { style: styles18.pad, children: [
-        /* @__PURE__ */ jsx19(PressableScale, { onPress: () => setView("list"), scaleTo: 0.98, style: styles18.quietBtn, accessibilityRole: "button", accessibilityLabel: "Back to the list", children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, style: styles18.actionLabel, children: "Back to the list" }) }),
-        note ? /* @__PURE__ */ jsx19(Banner2, { tone: note.tone, style: styles18.gap, children: note.text }) : null
+    return /* @__PURE__ */ jsxs18(View20, { style: styles19.fill, children: [
+      /* @__PURE__ */ jsx21(Gloss, {}),
+      /* @__PURE__ */ jsxs18(View20, { style: styles19.pad, children: [
+        /* @__PURE__ */ jsx21(PressableScale, { onPress: () => setView("list"), scaleTo: 0.98, style: styles19.quietBtn, accessibilityRole: "button", accessibilityLabel: "Back to the list", children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, style: styles19.actionLabel, children: "Back to the list" }) }),
+        note ? /* @__PURE__ */ jsx21(Banner2, { tone: note.tone, style: styles19.gap, children: note.text }) : null
       ] }),
-      /* @__PURE__ */ jsx19(
+      /* @__PURE__ */ jsx21(
         ItemPicker,
         {
           api,
@@ -4539,16 +4873,16 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
       )
     ] });
   }
-  return /* @__PURE__ */ jsxs16(View18, { style: styles18.fill, children: [
-    /* @__PURE__ */ jsx19(Gloss, {}),
-    /* @__PURE__ */ jsxs16(ScrollView6, { contentContainerStyle: styles18.body, keyboardShouldPersistTaps: "handled", children: [
-      note ? /* @__PURE__ */ jsx19(Banner2, { tone: note.tone, children: note.text }) : null,
-      flight ? /* @__PURE__ */ jsxs16(View18, { style: styles18.card, children: [
-        /* @__PURE__ */ jsx19(MartText, { variant: "title", children: "Not sure this went through" }),
-        /* @__PURE__ */ jsx19(MartText, { variant: "body", color: MART.inkMuted, children: `Writing off ${formatQty4(flight.units)} of ${flight.name} got no clear answer. It may already have been taken off the shelf. Check before doing anything else.` }),
-        /* @__PURE__ */ jsx19(MartButton, { label: busy ? "Checking\u2026" : "Check now", onPress: () => void checkNow(), disabled: busy, busy }),
-        choose ? /* @__PURE__ */ jsxs16(Fragment5, { children: [
-          /* @__PURE__ */ jsx19(
+  return /* @__PURE__ */ jsxs18(View20, { style: styles19.fill, children: [
+    /* @__PURE__ */ jsx21(Gloss, {}),
+    /* @__PURE__ */ jsxs18(ScrollView5, { contentContainerStyle: styles19.body, keyboardShouldPersistTaps: "handled", children: [
+      note ? /* @__PURE__ */ jsx21(Banner2, { tone: note.tone, children: note.text }) : null,
+      flight ? /* @__PURE__ */ jsxs18(View20, { style: styles19.card, children: [
+        /* @__PURE__ */ jsx21(MartText, { variant: "title", children: "Not sure this went through" }),
+        /* @__PURE__ */ jsx21(MartText, { variant: "body", color: MART.inkMuted, children: `Writing off ${formatQty4(flight.units)} of ${flight.name} got no clear answer. It may already have been taken off the shelf. Check before doing anything else.` }),
+        /* @__PURE__ */ jsx21(MartButton, { label: busy ? "Checking\u2026" : "Check now", onPress: () => void checkNow(), disabled: busy, busy }),
+        choose ? /* @__PURE__ */ jsxs18(Fragment5, { children: [
+          /* @__PURE__ */ jsx21(
             PressableScale,
             {
               onPress: () => {
@@ -4557,13 +4891,13 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
                 setNote(null);
               },
               scaleTo: 0.98,
-              style: styles18.quietBtn,
+              style: styles19.quietBtn,
               accessibilityRole: "button",
               accessibilityLabel: "It did not go through: put it back on the list",
-              children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, style: styles18.actionLabel, children: "It did not go through: put it back on the list" })
+              children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, style: styles19.actionLabel, children: "It did not go through: put it back on the list" })
             }
           ),
-          /* @__PURE__ */ jsx19(
+          /* @__PURE__ */ jsx21(
             PressableScale,
             {
               onPress: () => {
@@ -4572,32 +4906,32 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
                 setNote(null);
               },
               scaleTo: 0.98,
-              style: styles18.quietBtn,
+              style: styles19.quietBtn,
               accessibilityRole: "button",
               accessibilityLabel: "It did go through: take it off the list",
-              children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, style: styles18.actionLabel, children: "It did go through: take it off the list" })
+              children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, style: styles19.actionLabel, children: "It did go through: take it off the list" })
             }
           )
         ] }) : null
       ] }) : null,
-      /* @__PURE__ */ jsx19(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles18.eyebrow, children: "WHY WRITE OFF?" }),
-      /* @__PURE__ */ jsx19(View18, { style: styles18.chips, children: SPOIL_REASONS.map((option) => {
+      /* @__PURE__ */ jsx21(MartText, { variant: "shelf", color: MART.inkQuiet, style: styles19.eyebrow, children: "WHY WRITE OFF?" }),
+      /* @__PURE__ */ jsx21(View20, { style: styles19.chips, children: SPOIL_REASONS.map((option) => {
         const on = reason === option.key;
         const off = busy || !!flight;
-        return /* @__PURE__ */ jsx19(
+        return /* @__PURE__ */ jsx21(
           Pressable8,
           {
             onPress: () => edit((current) => setReason(current, option.key, Date.now())),
             disabled: off,
             accessibilityRole: "button",
             accessibilityState: { selected: on, disabled: off },
-            style: [styles18.chip, on && styles18.chipOn, off && styles18.dim],
-            children: /* @__PURE__ */ jsx19(
+            style: [styles19.chip, on && styles19.chipOn, off && styles19.dim],
+            children: /* @__PURE__ */ jsx21(
               MartText,
               {
                 variant: "label",
                 color: on ? onFill(MART.fallbackPrimary).primary : MART.inkMuted,
-                style: [styles18.chipLabel, on && styles18.chipLabelOn],
+                style: [styles19.chipLabel, on && styles19.chipLabelOn],
                 children: option.label
               }
             )
@@ -4605,12 +4939,12 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
           option.key
         );
       }) }),
-      lines.length === 0 ? /* @__PURE__ */ jsxs16(View18, { style: styles18.empty, children: [
-        /* @__PURE__ */ jsx19(MartText, { variant: "title", style: styles18.emptyTitle, children: "Nothing on the list yet" }),
-        /* @__PURE__ */ jsx19(MartText, { variant: "meta", color: MART.inkQuiet, style: styles18.emptyCopy, children: "Add spoiled, expired or broken stock, then write it off." })
-      ] }) : /* @__PURE__ */ jsx19(View18, { style: styles18.list, children: lines.map((line) => {
+      lines.length === 0 ? /* @__PURE__ */ jsxs18(View20, { style: styles19.empty, children: [
+        /* @__PURE__ */ jsx21(MartText, { variant: "title", style: styles19.emptyTitle, children: "Nothing on the list yet" }),
+        /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.inkQuiet, style: styles19.emptyCopy, children: "Add spoiled, expired or broken stock, then write it off." })
+      ] }) : /* @__PURE__ */ jsx21(View20, { style: styles19.list, children: lines.map((line) => {
         const locked = busy || !!flight && flight.itemId === line.itemId;
-        return /* @__PURE__ */ jsxs16(
+        return /* @__PURE__ */ jsxs18(
           Pressable8,
           {
             disabled: locked,
@@ -4622,19 +4956,19 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
             },
             accessibilityRole: "button",
             accessibilityLabel: `${line.name}, ${formatQty4(line.units)}`,
-            style: [styles18.row, locked && styles18.dim],
+            style: [styles19.row, locked && styles19.dim],
             children: [
-              /* @__PURE__ */ jsxs16(View18, { style: styles18.rowLeft, children: [
-                /* @__PURE__ */ jsx19(MartText, { variant: "heading", numberOfLines: 2, children: line.name }),
-                flight && flight.itemId === line.itemId ? /* @__PURE__ */ jsx19(MartText, { variant: "meta", color: MART.warning, children: "Being written off" }) : null
+              /* @__PURE__ */ jsxs18(View20, { style: styles19.rowLeft, children: [
+                /* @__PURE__ */ jsx21(MartText, { variant: "heading", numberOfLines: 2, children: line.name }),
+                flight && flight.itemId === line.itemId ? /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.warning, children: "Being written off" }) : null
               ] }),
-              /* @__PURE__ */ jsx19(MartText, { variant: "price", children: formatQty4(line.units) })
+              /* @__PURE__ */ jsx21(MartText, { variant: "price", children: formatQty4(line.units) })
             ]
           },
           line.itemId
         );
       }) }),
-      /* @__PURE__ */ jsx19(
+      /* @__PURE__ */ jsx21(
         PressableScale,
         {
           onPress: () => {
@@ -4644,28 +4978,28 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
           },
           disabled: busy,
           scaleTo: 0.98,
-          style: [styles18.quietBtn, styles18.quietFilled, busy && styles18.dim],
+          style: [styles19.quietBtn, styles19.quietFilled, busy && styles19.dim],
           accessibilityRole: "button",
           accessibilityLabel: "Add an item",
-          children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.ink, style: styles18.actionLabel, children: "Add an item" })
+          children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.ink, style: styles19.actionLabel, children: "Add an item" })
         }
       ),
-      confirming ? /* @__PURE__ */ jsxs16(View18, { style: styles18.card, children: [
-        /* @__PURE__ */ jsx19(MartText, { variant: "body", color: MART.inkMuted, children: `Write off ${lines.length} ${lines.length === 1 ? "item" : "items"} as \u201C${SPOIL_REASONS.find((option) => option.key === reason)?.label ?? ""}\u201D? This lowers the shop's stock records and cannot be undone from the phone.` }),
-        /* @__PURE__ */ jsx19(MartButton, { label: busy ? "Working\u2026" : "Yes, write them off", onPress: () => void sendAll(), disabled: busy, busy }),
-        /* @__PURE__ */ jsx19(
+      confirming ? /* @__PURE__ */ jsxs18(View20, { style: styles19.card, children: [
+        /* @__PURE__ */ jsx21(MartText, { variant: "body", color: MART.inkMuted, children: `Write off ${lines.length} ${lines.length === 1 ? "item" : "items"} as \u201C${SPOIL_REASONS.find((option) => option.key === reason)?.label ?? ""}\u201D? This lowers the shop's stock records and cannot be undone from the phone.` }),
+        /* @__PURE__ */ jsx21(MartButton, { label: busy ? "Working\u2026" : "Yes, write them off", onPress: () => void sendAll(), disabled: busy, busy }),
+        /* @__PURE__ */ jsx21(
           PressableScale,
           {
             onPress: () => setConfirming(false),
             disabled: busy,
             scaleTo: 0.98,
-            style: [styles18.quietBtn, busy && styles18.dim],
+            style: [styles19.quietBtn, busy && styles19.dim],
             accessibilityRole: "button",
             accessibilityLabel: "Not yet",
-            children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.inkMuted, style: styles18.actionLabel, children: "Not yet" })
+            children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.inkMuted, style: styles19.actionLabel, children: "Not yet" })
           }
         )
-      ] }) : /* @__PURE__ */ jsx19(
+      ] }) : /* @__PURE__ */ jsx21(
         MartButton,
         {
           label: `Write off ${lines.length || ""}`.trim(),
@@ -4673,22 +5007,22 @@ function SpoilsScreen({ api, tenantId, branchId, ownerId, renderScanner, addItem
           disabled: busy || lines.length === 0 || !!flight
         }
       ),
-      lines.length > 0 && !flight ? /* @__PURE__ */ jsx19(
+      lines.length > 0 && !flight ? /* @__PURE__ */ jsx21(
         PressableScale,
         {
           onPress: () => edit((current) => clearSpoils(current, Date.now())),
           disabled: busy,
           scaleTo: 0.98,
-          style: [styles18.quietBtn, busy && styles18.dim],
+          style: [styles19.quietBtn, busy && styles19.dim],
           accessibilityRole: "button",
           accessibilityLabel: "Clear the list",
-          children: /* @__PURE__ */ jsx19(MartText, { variant: "label", color: MART.danger, style: styles18.actionLabel, children: "Clear the list" })
+          children: /* @__PURE__ */ jsx21(MartText, { variant: "label", color: MART.danger, style: styles19.actionLabel, children: "Clear the list" })
         }
       ) : null
     ] })
   ] });
 }
-var styles18 = brandSheet9(() => StyleSheet20.create({
+var styles19 = brandSheet10(() => StyleSheet22.create({
   fill: { flex: 1, backgroundColor: MART.paper },
   body: { padding: SPACE.md, gap: SPACE.md, paddingBottom: SPACE.xxxl },
   pad: { padding: SPACE.md, gap: SPACE.sm },
@@ -4762,8 +5096,8 @@ var styles18 = brandSheet9(() => StyleSheet20.create({
 }));
 
 // src/screens/StaffShell.tsx
-import React19, { useCallback as useCallback10, useEffect as useEffect16, useMemo as useMemo8, useRef as useRef14, useState as useState17 } from "react";
-import { ActivityIndicator as ActivityIndicator4, Alert as Alert3, Linking as Linking3, StyleSheet as StyleSheet25, View as View23 } from "react-native";
+import React21, { useCallback as useCallback10, useEffect as useEffect18, useMemo as useMemo9, useRef as useRef16, useState as useState19 } from "react";
+import { ActivityIndicator as ActivityIndicator4, Alert as Alert3, Linking as Linking3, StyleSheet as StyleSheet28, View as View26 } from "react-native";
 import { useFonts } from "expo-font";
 import {
   Poppins_400Regular,
@@ -5057,35 +5391,32 @@ function endsSessionOn(stage) {
 }
 
 // src/screens/NoticeScreen.tsx
-import { ScrollView as ScrollView7, StyleSheet as StyleSheet21, View as View19 } from "react-native";
-import { Ionicons as Ionicons11 } from "@expo/vector-icons";
-import { jsx as jsx20, jsxs as jsxs17 } from "react/jsx-runtime";
+import { ScrollView as ScrollView6, StyleSheet as StyleSheet23, View as View21 } from "react-native";
+import { Ionicons as Ionicons13 } from "@expo/vector-icons";
+import { jsx as jsx22, jsxs as jsxs19 } from "react/jsx-runtime";
 function NoticeScreen({ notice, onAction, busy = false }) {
   const brand = MART.fallbackPrimary;
-  return /* @__PURE__ */ jsx20(Screen, { children: /* @__PURE__ */ jsxs17(ScrollView7, { contentContainerStyle: styles19.content, keyboardShouldPersistTaps: "handled", children: [
-    /* @__PURE__ */ jsxs17(Entrance, { delay: 0, style: styles19.card, children: [
-      /* @__PURE__ */ jsx20(View19, { style: [styles19.badge, { backgroundColor: tint(brand, 0.12) }], children: /* @__PURE__ */ jsx20(Ionicons11, { name: "information-circle-outline", size: 30, color: brand }) }),
-      /* @__PURE__ */ jsx20(MartText, { variant: "title", accessibilityRole: "header", style: styles19.title, children: notice.title }),
-      /* @__PURE__ */ jsx20(MartText, { variant: "body", color: MART.inkMuted, style: styles19.body, children: notice.body }),
-      /* @__PURE__ */ jsx20(View19, { style: styles19.actions, children: notice.actions.map((action) => /* @__PURE__ */ jsx20(
+  return /* @__PURE__ */ jsx22(Screen, { children: /* @__PURE__ */ jsxs19(ScrollView6, { contentContainerStyle: styles20.content, keyboardShouldPersistTaps: "handled", children: [
+    /* @__PURE__ */ jsxs19(Entrance, { delay: 0, style: styles20.card, children: [
+      /* @__PURE__ */ jsx22(View21, { style: [styles20.badge, { backgroundColor: tint(brand, 0.12) }], children: /* @__PURE__ */ jsx22(Ionicons13, { name: "information-circle-outline", size: 30, color: brand }) }),
+      /* @__PURE__ */ jsx22(MartText, { variant: "title", accessibilityRole: "header", style: styles20.title, children: notice.title }),
+      /* @__PURE__ */ jsx22(MartText, { variant: "body", color: MART.inkMuted, style: styles20.body, children: notice.body }),
+      /* @__PURE__ */ jsx22(View21, { style: styles20.actions, children: notice.actions.map((action) => /* @__PURE__ */ jsx22(
         MartButton,
         {
           label: action.label,
           kind: action.primary ? "primary" : "quiet",
           onPress: () => onAction(action.id),
           disabled: busy,
-          style: styles19.action
+          style: styles20.action
         },
         action.id
       )) })
     ] }),
-    /* @__PURE__ */ jsxs17(Entrance, { delay: 120, style: styles19.footerMark, children: [
-      /* @__PURE__ */ jsx20(View19, { style: [styles19.footerDot, { backgroundColor: brand }] }),
-      /* @__PURE__ */ jsx20(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-    ] })
+    /* @__PURE__ */ jsx22(Entrance, { delay: 120, style: styles20.footerMark, children: /* @__PURE__ */ jsx22(PoweredByKiosk, {}) })
   ] }) });
 }
-var styles19 = StyleSheet21.create({
+var styles20 = StyleSheet23.create({
   content: {
     flexGrow: 1,
     justifyContent: "center",
@@ -5099,10 +5430,12 @@ var styles19 = StyleSheet21.create({
     padding: SPACE.xxl,
     backgroundColor: MART.paperElevated,
     borderRadius: RADIUS.xl,
+    borderWidth: StyleSheet23.hairlineWidth,
+    borderColor: MART.border,
     shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 3
   },
   badge: {
@@ -5116,14 +5449,13 @@ var styles19 = StyleSheet21.create({
   body: { textAlign: "center" },
   actions: { alignSelf: "stretch", gap: SPACE.sm, marginTop: SPACE.sm },
   action: {},
-  footerMark: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 }
+  footerMark: { alignItems: "center" }
 });
 
 // src/screens/PairScreen.tsx
-import { useEffect as useEffect13, useMemo as useMemo6, useRef as useRef11, useState as useState14 } from "react";
-import { Pressable as Pressable9, ScrollView as ScrollView8, StyleSheet as StyleSheet22, View as View20 } from "react-native";
-import { Ionicons as Ionicons12 } from "@expo/vector-icons";
+import { useEffect as useEffect14, useMemo as useMemo7, useRef as useRef12, useState as useState15 } from "react";
+import { StyleSheet as StyleSheet24, View as View22 } from "react-native";
+import { Ionicons as Ionicons14 } from "@expo/vector-icons";
 import {
   getOrCreateTillDeviceId,
   parsePairingCode,
@@ -5173,24 +5505,23 @@ function isSameShop(codeShop, open, codeShopId) {
 }
 
 // src/screens/PairScreen.tsx
-import { brandSheet as brandSheet10 } from "@kiosk/ui";
-import { Fragment as Fragment6, jsx as jsx21, jsxs as jsxs18 } from "react/jsx-runtime";
+import { brandSheet as brandSheet11 } from "@kiosk/ui";
+import { Fragment as Fragment6, jsx as jsx23, jsxs as jsxs20 } from "react/jsx-runtime";
 function PairScreen({ baseURL, tenant, renderScanner, onPaired, onCancel }) {
-  const [step, setStep] = useState14("enter");
-  const [text, setText] = useState14("");
-  const [code, setCode] = useState14("");
-  const [preview, setPreview] = useState14(null);
-  const [message, setMessage] = useState14(null);
-  const [busy, setBusy] = useState14(false);
-  const mounted = useRef11(true);
-  const sending = useRef11(false);
+  const [step, setStep] = useState15("enter");
+  const [text, setText] = useState15("");
+  const [code, setCode] = useState15("");
+  const [preview, setPreview] = useState15(null);
+  const [message, setMessage] = useState15(null);
+  const [busy, setBusy] = useState15(false);
+  const mounted = useRef12(true);
+  const sending = useRef12(false);
   const brand = MART.fallbackPrimary;
-  const on = onFill(brand);
-  const initials = useMemo6(() => {
+  const initials = useMemo7(() => {
     const parts = tenant.displayName.trim().split(/\s+/).filter(Boolean);
     return (parts[0]?.[0] ?? "K").toUpperCase() + (parts[1]?.[0] ?? "").toUpperCase();
   }, [tenant.displayName]);
-  useEffect13(() => {
+  useEffect14(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -5268,185 +5599,90 @@ function PairScreen({ baseURL, tenant, renderScanner, onPaired, onCancel }) {
     }
   };
   if (step === "scan" && renderScanner) {
-    return /* @__PURE__ */ jsx21(View20, { style: styles20.fill, children: renderScanner({ onScanned: scanned, onCancel: () => setStep("enter") }) });
+    return /* @__PURE__ */ jsx23(View22, { style: styles21.fill, children: renderScanner({ onScanned: scanned, onCancel: () => setStep("enter") }) });
   }
   const back = step === "confirm" ? () => setStep("enter") : onCancel;
   const backLabel = step === "confirm" ? "Back" : "Cancel";
-  return /* @__PURE__ */ jsx21(Screen, { style: styles20.container, children: /* @__PURE__ */ jsxs18(ScrollView8, { contentContainerStyle: styles20.form, keyboardShouldPersistTaps: "handled", children: [
-    /* @__PURE__ */ jsxs18(Entrance, { delay: 0, style: [styles20.pass, { backgroundColor: brand }], children: [
-      /* @__PURE__ */ jsx21(View20, { style: [styles20.glow, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx21(View20, { style: [styles20.orb, styles20.orbOne, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx21(View20, { style: [styles20.orb, styles20.orbTwo, { backgroundColor: on.hairline }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsxs18(View20, { style: styles20.passTop, children: [
-        /* @__PURE__ */ jsxs18(View20, { style: styles20.passBrand, children: [
-          /* @__PURE__ */ jsx21(View20, { style: [styles20.passRing, { borderColor: on.hairline }], children: /* @__PURE__ */ jsx21(View20, { style: [styles20.passMark, { backgroundColor: on.primary }], children: /* @__PURE__ */ jsx21(MartText, { style: [styles20.passMonogram, { color: brand }], children: initials }) }) }),
-          /* @__PURE__ */ jsx21(MartText, { variant: "shelf", color: on.secondary, numberOfLines: 1, style: styles20.passStore, children: tenant.displayName.toUpperCase() })
-        ] }),
-        /* @__PURE__ */ jsxs18(
-          Pressable9,
+  return /* @__PURE__ */ jsxs20(
+    AuthFrame,
+    {
+      name: tenant.displayName,
+      initials,
+      action: { label: backLabel, icon: "chevron-back", onPress: back },
+      title: "Pair this phone",
+      subtitle: step === "confirm" ? "Check the details, then confirm." : "Make this phone a till for the shop.",
+      children: [
+        step === "confirm" && preview ? /* @__PURE__ */ jsxs20(View22, { style: styles21.summary, accessibilityLabel: "Pairing details", children: [
+          /* @__PURE__ */ jsx23(View22, { style: [styles21.summaryBadge, { backgroundColor: tint(brand, 0.12) }], children: /* @__PURE__ */ jsx23(Ionicons14, { name: "phone-portrait-outline", size: 22, color: brand }) }),
+          /* @__PURE__ */ jsx23(MartText, { variant: "meta", color: MART.inkQuiet, children: "This phone will be a till at" }),
+          /* @__PURE__ */ jsx23(MartText, { variant: "title", children: preview.shopName }),
+          /* @__PURE__ */ jsxs20(View22, { style: styles21.summaryRows, children: [
+            /* @__PURE__ */ jsx23(SummaryRow, { icon: "git-branch-outline", label: "Branch", value: preview.branchName }),
+            /* @__PURE__ */ jsx23(SummaryRow, { icon: "person-outline", label: "You sign in as", value: preview.roleName }),
+            preview.tillName ? /* @__PURE__ */ jsx23(SummaryRow, { icon: "pricetag-outline", label: "Till name", value: preview.tillName }) : null
+          ] })
+        ] }) : /* @__PURE__ */ jsx23(
+          Field,
           {
-            onPress: back,
-            accessibilityRole: "button",
-            accessibilityLabel: backLabel,
-            hitSlop: 8,
-            style: ({ pressed }) => [
-              styles20.storeChip,
-              { borderColor: on.hairline, backgroundColor: on.wash },
-              pressed && styles20.pressed
-            ],
-            children: [
-              /* @__PURE__ */ jsx21(Ionicons12, { name: "chevron-back", size: 14, color: on.primary }),
-              /* @__PURE__ */ jsx21(MartText, { variant: "shelf", color: on.primary, style: styles20.storeChipText, children: backLabel })
-            ]
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsx21(MartText, { variant: "display", color: on.primary, style: styles20.passTitle, children: "Pair this phone" }),
-      /* @__PURE__ */ jsx21(MartText, { variant: "body", color: on.secondary, style: styles20.passHint, children: step === "confirm" ? "Check the details, then confirm." : "Turn this phone into a till for the shop." })
-    ] }),
-    /* @__PURE__ */ jsxs18(Entrance, { delay: 90, style: styles20.formBody, children: [
-      step === "confirm" && preview ? /* @__PURE__ */ jsxs18(View20, { style: styles20.summary, accessibilityLabel: "Pairing details", children: [
-        /* @__PURE__ */ jsx21(View20, { style: [styles20.summaryBadge, { backgroundColor: tint(brand, 0.12) }], children: /* @__PURE__ */ jsx21(Ionicons12, { name: "phone-portrait-outline", size: 22, color: brand }) }),
-        /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.inkQuiet, children: "This phone will be a till at" }),
-        /* @__PURE__ */ jsx21(MartText, { variant: "title", children: preview.shopName }),
-        /* @__PURE__ */ jsxs18(View20, { style: styles20.summaryRows, children: [
-          /* @__PURE__ */ jsx21(SummaryRow, { icon: "git-branch-outline", label: "Branch", value: preview.branchName }),
-          /* @__PURE__ */ jsx21(SummaryRow, { icon: "person-outline", label: "You sign in as", value: preview.roleName }),
-          preview.tillName ? /* @__PURE__ */ jsx21(SummaryRow, { icon: "pricetag-outline", label: "Till name", value: preview.tillName }) : null
-        ] })
-      ] }) : /* @__PURE__ */ jsx21(
-        Field,
-        {
-          on: "tile",
-          label: "Pairing code",
-          icon: "key-outline",
-          placeholder: "Enter the code",
-          value: text,
-          onChangeText: (value) => {
-            setText(value);
-            if (message) setMessage(null);
-          },
-          hint: `Your manager made this code${renderScanner ? ", or scan their QR code below" : " for this phone"}.`,
-          autoCapitalize: "characters",
-          autoCorrect: false,
-          autoComplete: "off",
-          maxLength: 24,
-          returnKeyType: "go",
-          onSubmitEditing: () => void look(text),
-          editable: !busy,
-          style: styles20.codeInput,
-          accessibilityLabel: "Pairing code"
-        }
-      ),
-      message ? /* @__PURE__ */ jsxs18(View20, { style: styles20.problemBox, accessibilityLiveRegion: "polite", children: [
-        /* @__PURE__ */ jsx21(Ionicons12, { name: "alert-circle-outline", size: 18, color: MART.danger }),
-        /* @__PURE__ */ jsx21(MartText, { variant: "body", color: MART.danger, style: styles20.problemText, children: message })
-      ] }) : null,
-      step === "confirm" ? /* @__PURE__ */ jsx21(
-        MartButton,
-        {
-          label: busy ? "Pairing\u2026" : "Pair this phone",
-          busy,
-          onPress: () => void pairNow(),
-          disabled: busy,
-          style: styles20.submit
-        }
-      ) : /* @__PURE__ */ jsxs18(Fragment6, { children: [
-        /* @__PURE__ */ jsx21(
-          MartButton,
-          {
-            label: busy ? "Checking\u2026" : "Continue",
-            busy,
-            onPress: () => void look(text),
-            disabled: busy || text.trim().length === 0,
-            style: styles20.submit
+            on: "tile",
+            label: "Pairing code",
+            icon: "key-outline",
+            placeholder: "Enter the code",
+            value: text,
+            onChangeText: (value) => {
+              setText(value);
+              if (message) setMessage(null);
+            },
+            hint: `Your manager made this code${renderScanner ? ", or scan their QR code below" : " for this phone"}.`,
+            autoCapitalize: "characters",
+            autoCorrect: false,
+            autoComplete: "off",
+            maxLength: 24,
+            returnKeyType: "go",
+            onSubmitEditing: () => void look(text),
+            editable: !busy,
+            style: styles21.codeInput,
+            accessibilityLabel: "Pairing code"
           }
         ),
-        renderScanner ? /* @__PURE__ */ jsx21(MartButton, { label: "Scan QR code", kind: "quiet", onPress: () => setStep("scan"), disabled: busy }) : null
-      ] })
-    ] }),
-    /* @__PURE__ */ jsx21(Entrance, { delay: 180, style: styles20.footer, children: /* @__PURE__ */ jsxs18(View20, { style: styles20.footerMark, children: [
-      /* @__PURE__ */ jsx21(View20, { style: [styles20.footerDot, { backgroundColor: brand }] }),
-      /* @__PURE__ */ jsx21(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-    ] }) })
-  ] }) });
+        message ? /* @__PURE__ */ jsx23(AuthMessage, { tone: "problem", children: message }) : null,
+        step === "confirm" ? /* @__PURE__ */ jsx23(
+          MartButton,
+          {
+            label: busy ? "Pairing\u2026" : "Pair this phone",
+            busy,
+            onPress: () => void pairNow(),
+            disabled: busy
+          }
+        ) : /* @__PURE__ */ jsxs20(Fragment6, { children: [
+          /* @__PURE__ */ jsx23(
+            MartButton,
+            {
+              label: busy ? "Checking\u2026" : "Continue",
+              busy,
+              onPress: () => void look(text),
+              disabled: busy || text.trim().length === 0
+            }
+          ),
+          renderScanner ? /* @__PURE__ */ jsx23(MartButton, { label: "Scan QR code", kind: "quiet", onPress: () => setStep("scan"), disabled: busy }) : null
+        ] })
+      ]
+    }
+  );
 }
 function SummaryRow({
   icon,
   label,
   value
 }) {
-  return /* @__PURE__ */ jsxs18(View20, { style: styles20.summaryRow, children: [
-    /* @__PURE__ */ jsx21(Ionicons12, { name: icon, size: 18, color: MART.inkQuiet }),
-    /* @__PURE__ */ jsx21(MartText, { variant: "meta", color: MART.inkQuiet, style: styles20.summaryRowLabel, children: label }),
-    /* @__PURE__ */ jsx21(MartText, { variant: "label", numberOfLines: 1, style: styles20.summaryRowValue, children: value })
+  return /* @__PURE__ */ jsxs20(View22, { style: styles21.summaryRow, children: [
+    /* @__PURE__ */ jsx23(Ionicons14, { name: icon, size: 18, color: MART.inkQuiet }),
+    /* @__PURE__ */ jsx23(MartText, { variant: "meta", color: MART.inkQuiet, style: styles21.summaryRowLabel, children: label }),
+    /* @__PURE__ */ jsx23(MartText, { variant: "label", numberOfLines: 1, style: styles21.summaryRowValue, children: value })
   ] });
 }
-var EDGE3 = SPACE.xxl;
-var styles20 = brandSheet10(() => StyleSheet22.create({
+var styles21 = brandSheet11(() => StyleSheet24.create({
   fill: { flex: 1 },
-  container: { paddingHorizontal: 0, paddingBottom: SPACE.lg },
-  form: { flexGrow: 1 },
-  pass: {
-    paddingHorizontal: EDGE3,
-    paddingTop: 72,
-    // clears the status bar / Dynamic Island without a SafeAreaProvider dependency
-    paddingBottom: SPACE.xxxl,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    gap: SPACE.xs,
-    overflow: "hidden",
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6
-  },
-  glow: { position: "absolute", width: 320, height: 320, borderRadius: 999, top: -160, left: -80, opacity: 0.5 },
-  orb: { position: "absolute", borderRadius: 999 },
-  orbOne: { width: 180, height: 180, top: -70, right: -50 },
-  orbTwo: { width: 110, height: 110, top: 40, right: 60 },
-  passTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACE.md,
-    marginBottom: SPACE.lg
-  },
-  passBrand: { flex: 1, flexDirection: "row", alignItems: "center", gap: SPACE.md },
-  passRing: { width: 56, height: 56, borderRadius: 999, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  passMark: { width: 44, height: 44, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  passMonogram: { ...TYPE.label, fontFamily: FONT.black },
-  passStore: { flex: 1 },
-  passTitle: {},
-  passHint: {},
-  storeChip: {
-    minHeight: 34,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.xxs,
-    justifyContent: "center",
-    paddingHorizontal: SPACE.md,
-    borderWidth: 1,
-    borderRadius: RADIUS.pill
-  },
-  storeChipText: { letterSpacing: 0.2 },
-  pressed: { opacity: 0.6 },
-  formBody: {
-    gap: SPACE.lg,
-    marginTop: -32,
-    marginHorizontal: SPACE.lg,
-    paddingHorizontal: SPACE.md,
-    paddingTop: SPACE.xl,
-    paddingBottom: SPACE.xl,
-    backgroundColor: MART.paperElevated,
-    borderRadius: RADIUS.xl,
-    shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3
-  },
   codeInput: { letterSpacing: 2 },
   summary: {
     gap: SPACE.sm,
@@ -5465,32 +5701,12 @@ var styles20 = brandSheet10(() => StyleSheet22.create({
   summaryRows: { gap: SPACE.sm, marginTop: SPACE.sm },
   summaryRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   summaryRowLabel: { width: 112 },
-  summaryRowValue: { flex: 1, textAlign: "right" },
-  problemBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: SPACE.sm,
-    padding: SPACE.md,
-    borderRadius: RADIUS.md,
-    backgroundColor: MART.dangerSurface
-  },
-  problemText: { flex: 1 },
-  submit: {
-    marginTop: SPACE.xs,
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4
-  },
-  footer: { marginTop: "auto", paddingTop: SPACE.xxl, alignItems: "center" },
-  footerMark: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  footerDot: { width: 10, height: 10, borderRadius: 999 }
+  summaryRowValue: { flex: 1, minWidth: 0, textAlign: "right" }
 }));
 
 // src/screens/SignInScreen.tsx
-import { useEffect as useEffect14, useMemo as useMemo7, useRef as useRef12, useState as useState15 } from "react";
-import { Platform as Platform6, Pressable as Pressable10, ScrollView as ScrollView9, StyleSheet as StyleSheet23, View as View21 } from "react-native";
+import { useEffect as useEffect15, useMemo as useMemo8, useRef as useRef13, useState as useState16 } from "react";
+import { AccessibilityInfo as AccessibilityInfo5, Animated as Animated7, Pressable as Pressable9, StyleSheet as StyleSheet25, View as View23 } from "react-native";
 
 // src/lib/till-request.ts
 import { Linking as Linking2 } from "react-native";
@@ -5523,7 +5739,7 @@ async function askOwner(channel, ask) {
 }
 
 // src/screens/SignInScreen.tsx
-import { Ionicons as Ionicons13 } from "@expo/vector-icons";
+import { Ionicons as Ionicons15 } from "@expo/vector-icons";
 import {
   loginWithPassword as loginWithPassword2,
   loginWithPin as loginWithPin2,
@@ -5629,8 +5845,8 @@ function describeSignInProblem(error, context) {
 }
 
 // src/screens/SignInScreen.tsx
-import { brandSheet as brandSheet11 } from "@kiosk/ui";
-import { jsx as jsx22, jsxs as jsxs19 } from "react/jsx-runtime";
+import { brandSheet as brandSheet12 } from "@kiosk/ui";
+import { jsx as jsx24, jsxs as jsxs21 } from "react/jsx-runtime";
 function SignInScreen({
   baseURL,
   shop,
@@ -5644,18 +5860,36 @@ function SignInScreen({
   onPair,
   onChangeStore
 }) {
-  const [email, setEmail] = useState15("");
-  const [pin, setPin] = useState15("");
-  const [password, setPassword] = useState15("");
-  const [method, setMethod] = useState15("password");
-  const [busy, setBusy] = useState15(false);
-  const [problem, setProblem] = useState15(null);
-  const [resent, setResent] = useState15(null);
-  const secretInput = useRef12(null);
-  const mounted = useRef12(true);
-  const sending = useRef12(false);
-  const wrongTries = useRef12(NO_WRONG_TRIES);
-  useEffect14(() => {
+  const [email, setEmail] = useState16("");
+  const [pin, setPin] = useState16("");
+  const [password, setPassword] = useState16("");
+  const [method, setMethod] = useState16("password");
+  const [busy, setBusy] = useState16(false);
+  const [problem, setProblem] = useState16(null);
+  const [resent, setResent] = useState16(null);
+  const secretInput = useRef13(null);
+  const mounted = useRef13(true);
+  const sending = useRef13(false);
+  const wrongTries = useRef13(NO_WRONG_TRIES);
+  const [showSecret, setShowSecret] = useState16(false);
+  const shake = useRef13(new Animated7.Value(0)).current;
+  useEffect15(() => {
+    if (!problem) return;
+    let cancelled = false;
+    void AccessibilityInfo5.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled || reduce) return;
+      shake.setValue(0);
+      Animated7.sequence(
+        [8, -7, 5, -3, 0].map(
+          (toValue) => Animated7.timing(shake, { toValue, duration: 55, useNativeDriver: true })
+        )
+      ).start();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [problem, shake]);
+  useEffect15(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -5663,7 +5897,7 @@ function SignInScreen({
   }, []);
   const typed = cleanEmail(email);
   const known = knownStaff.find((person) => person.email === typed);
-  const greeting = useMemo7(() => {
+  const greeting = useMemo8(() => {
     const hour = (/* @__PURE__ */ new Date()).getHours();
     return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   }, []);
@@ -5676,7 +5910,7 @@ function SignInScreen({
   const ready = canSubmitSignIn({ method, email, pin, password });
   const brand = MART.fallbackPrimary;
   const on = onFill(brand);
-  const initials = useMemo7(() => {
+  const initials = useMemo8(() => {
     const parts = (shopName ?? "").trim().split(/\s+/).filter(Boolean);
     return (parts[0]?.[0] ?? "K").toUpperCase() + (parts[1]?.[0] ?? "").toUpperCase();
   }, [shopName]);
@@ -5739,270 +5973,238 @@ function SignInScreen({
     setMethod((current) => current === "pin" ? "password" : "pin");
     setPin("");
     setPassword("");
+    setShowSecret(false);
     setProblem(null);
     setResent(null);
   };
-  return /* @__PURE__ */ jsx22(Screen, { style: styles21.container, children: /* @__PURE__ */ jsxs19(ScrollView9, { contentContainerStyle: styles21.form, keyboardShouldPersistTaps: "handled", children: [
-    /* @__PURE__ */ jsxs19(Entrance, { delay: 0, style: [styles21.pass, { backgroundColor: brand }], children: [
-      /* @__PURE__ */ jsx22(View21, { style: [styles21.glow, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx22(View21, { style: [styles21.orb, styles21.orbOne, { backgroundColor: on.wash }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx22(View21, { style: [styles21.orb, styles21.orbTwo, { backgroundColor: on.hairline }], pointerEvents: "none" }),
-      /* @__PURE__ */ jsx22(View21, { style: styles21.lacquer, pointerEvents: "none" }),
-      /* @__PURE__ */ jsxs19(View21, { style: styles21.passTop, children: [
-        /* @__PURE__ */ jsxs19(View21, { style: styles21.passBrand, children: [
-          /* @__PURE__ */ jsx22(View21, { style: [styles21.plaque, { backgroundColor: on.primary }], children: /* @__PURE__ */ jsx22(MartText, { variant: "title", color: brand, style: styles21.plaqueMark, children: initials }) }),
-          /* @__PURE__ */ jsxs19(View21, { style: styles21.passNames, children: [
-            /* @__PURE__ */ jsx22(MartText, { variant: "shelf", color: on.secondary, numberOfLines: 1, style: styles21.passEyebrow, children: (shopName ?? "YOUR SHOP").toUpperCase() }),
-            /* @__PURE__ */ jsx22(MartText, { variant: "heading", color: on.primary, children: "Staff sign-in" })
-          ] })
-        ] }),
-        onChangeStore ? /* @__PURE__ */ jsx22(
-          Pressable10,
-          {
-            onPress: onChangeStore,
-            accessibilityRole: "button",
-            accessibilityLabel: "Change store",
-            hitSlop: 8,
-            style: ({ pressed }) => [
-              styles21.storeChip,
-              { borderColor: on.hairline, backgroundColor: on.wash },
-              pressed && styles21.pressed
-            ],
-            children: /* @__PURE__ */ jsx22(MartText, { variant: "shelf", color: on.primary, style: styles21.storeChipText, children: "Change store" })
-          }
-        ) : null
-      ] }),
-      /* @__PURE__ */ jsx22(MartText, { variant: "display", color: on.primary, style: styles21.passTitle, children: firstName ? `${greeting}, ${firstName}.` : `${greeting}.` }),
-      /* @__PURE__ */ jsx22(MartText, { variant: "body", color: on.secondary, style: styles21.passHint, children: known ? "Your PIN and the shelf are ready. Your shift picks up where it left off." : "Sign in with your email and PIN or password." })
-    ] }),
-    /* @__PURE__ */ jsxs19(View21, { style: styles21.formBody, children: [
-      /* @__PURE__ */ jsx22(CardGloss, { radius: RADIUS.xl }),
-      notice ? /* @__PURE__ */ jsx22(View21, { style: styles21.noticeBox, accessibilityLiveRegion: "polite", children: /* @__PURE__ */ jsx22(MartText, { variant: "body", color: MART.inkMuted, children: notice }) }) : null,
-      knownStaff.length > 0 ? /* @__PURE__ */ jsxs19(View21, { style: styles21.people, children: [
-        /* @__PURE__ */ jsx22(MartText, { variant: "label", color: MART.inkMuted, style: styles21.peopleLabel, children: "Who's signing in?" }),
-        /* @__PURE__ */ jsx22(ScrollView9, { horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles21.peopleRow, children: knownStaff.map((person) => {
-          const on2 = typed === person.email;
-          const parts = (person.name || person.email).trim().split(/\s+/).filter(Boolean);
-          const mark = (parts[0]?.[0] ?? "?").toUpperCase();
-          return /* @__PURE__ */ jsxs19(
-            Pressable10,
-            {
-              onPress: () => pick(person),
-              accessibilityRole: "button",
-              accessibilityLabel: `Sign in as ${person.name || person.email}`,
-              accessibilityState: { selected: on2 },
-              style: ({ pressed }) => [styles21.person, on2 && styles21.personOn, pressed && styles21.pressed],
-              children: [
-                /* @__PURE__ */ jsx22(View21, { style: [styles21.personMark, on2 && { backgroundColor: brand }], children: /* @__PURE__ */ jsx22(MartText, { variant: "label", color: on2 ? onFill(brand).primary : MART.ink, children: mark }) }),
-                /* @__PURE__ */ jsxs19(View21, { style: styles21.personText, children: [
-                  /* @__PURE__ */ jsx22(MartText, { variant: "label", numberOfLines: 1, children: person.name || person.email }),
-                  person.name ? /* @__PURE__ */ jsx22(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, children: person.email }) : null
-                ] })
-              ]
-            },
-            person.email
-          );
-        }) })
+  const title = firstName ? `${greeting}, ${firstName}` : greeting;
+  const people = knownStaff.slice(0, 3);
+  const secretTrailing = /* @__PURE__ */ jsx24(
+    Pressable9,
+    {
+      onPress: () => setShowSecret((shown) => !shown),
+      accessibilityRole: "button",
+      accessibilityLabel: showSecret ? "Hide what you typed" : "Show what you typed",
+      hitSlop: 10,
+      style: ({ pressed }) => [styles22.eye, pressed && styles22.pressed],
+      children: /* @__PURE__ */ jsx24(Ionicons15, { name: showSecret ? "eye-off-outline" : "eye-outline", size: 20, color: MART.inkQuiet })
+    }
+  );
+  return /* @__PURE__ */ jsxs21(
+    AuthFrame,
+    {
+      name: shopName ?? "Your shop",
+      initials,
+      action: onChangeStore ? { label: "Change", icon: "swap-horizontal", onPress: onChangeStore, accessibilityLabel: "Change store" } : null,
+      title,
+      subtitle: "Sign in to continue",
+      footerNote: "Forgot your PIN? Ask the shop owner to reset it.",
+      footerExtra: pairingEnabled && onPair && problem?.action !== "pair" ? /* @__PURE__ */ jsxs21(Pressable9, { onPress: onPair, accessibilityRole: "button", accessibilityLabel: "Pair this phone with a code", hitSlop: 8, style: styles22.pairLink, children: [
+        /* @__PURE__ */ jsx24(Ionicons15, { name: "qr-code-outline", size: 15, color: MART.info }),
+        /* @__PURE__ */ jsx24(MartText, { variant: "meta", style: styles22.link, children: "New phone? Pair it with a code" })
       ] }) : null,
-      /* @__PURE__ */ jsx22(Entrance, { delay: 90, children: /* @__PURE__ */ jsx22(
-        Field,
-        {
-          on: "tile",
-          label: "Email",
-          icon: "mail-outline",
-          placeholder: "you@shop.co.ke",
-          value: email,
-          onChangeText: (text) => {
-            setEmail(text);
-            if (problem) setProblem(null);
-          },
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "email",
-          keyboardType: "email-address",
-          textContentType: "username",
-          returnKeyType: "next",
-          onSubmitEditing: () => secretInput.current?.focus(),
-          editable: !busy,
-          accessibilityLabel: "Email"
-        }
-      ) }),
-      known ? /* @__PURE__ */ jsx22(Pressable10, { onPress: notYou, accessibilityRole: "button", accessibilityLabel: "Not you? Remove from this phone", hitSlop: 8, style: styles21.notYou, children: /* @__PURE__ */ jsx22(MartText, { variant: "meta", style: styles21.link, children: "Not you? Remove from this phone" }) }) : null,
-      /* @__PURE__ */ jsx22(Entrance, { delay: 150, children: method === "pin" ? /* @__PURE__ */ jsx22(
-        Field,
-        {
-          ref: secretInput,
-          on: "tile",
-          label: "PIN",
-          icon: "keypad-outline",
-          placeholder: "\u2022\u2022\u2022\u2022",
-          value: pin,
-          onChangeText: (text) => {
-            setPin(cleanPin(text));
-            if (problem) setProblem(null);
-          },
-          secureTextEntry: true,
-          keyboardType: "number-pad",
-          maxLength: 6,
-          autoComplete: "off",
-          importantForAutofill: "no",
-          returnKeyType: "go",
-          onSubmitEditing: submit,
-          editable: !busy,
-          accessibilityLabel: "PIN"
-        }
-      ) : /* @__PURE__ */ jsx22(
-        Field,
-        {
-          ref: secretInput,
-          on: "tile",
-          label: "Password",
-          icon: "lock-closed-outline",
-          placeholder: "Your password",
-          value: password,
-          onChangeText: (text) => {
-            setPassword(text);
-            if (problem) setProblem(null);
-          },
-          secureTextEntry: true,
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "off",
-          textContentType: "none",
-          importantForAutofill: "no",
-          returnKeyType: "go",
-          onSubmitEditing: submit,
-          editable: !busy,
-          accessibilityLabel: "Password"
-        }
-      ) }),
-      problem ? /* @__PURE__ */ jsxs19(View21, { accessibilityLiveRegion: "polite", style: styles21.problemBox, children: [
-        /* @__PURE__ */ jsx22(MartText, { variant: "body", color: MART.danger, children: problem.message }),
-        problem.kind === "not_approved_till" ? /* @__PURE__ */ jsxs19(View21, { style: styles21.askRow, children: [
-          /* @__PURE__ */ jsxs19(
-            Pressable10,
+      children: [
+        notice ? /* @__PURE__ */ jsx24(AuthMessage, { tone: "info", children: notice }) : null,
+        people.length > 0 ? /* @__PURE__ */ jsxs21(Entrance, { delay: 140, style: styles22.people, children: [
+          /* @__PURE__ */ jsx24(MartText, { variant: "meta", color: MART.inkQuiet, style: styles22.sectionLabel, children: "ON THIS PHONE" }),
+          people.map((person) => {
+            const chosen = typed === person.email;
+            const parts = (person.name || person.email).trim().split(/\s+/).filter(Boolean);
+            const mark = (parts[0]?.[0] ?? "?").toUpperCase();
+            return /* @__PURE__ */ jsxs21(
+              PressableScale,
+              {
+                scaleTo: 0.98,
+                onPress: () => pick(person),
+                disabled: busy,
+                accessibilityRole: "button",
+                accessibilityLabel: `Sign in as ${person.name || person.email}`,
+                accessibilityState: { selected: chosen },
+                style: [styles22.person, chosen && { borderColor: brand, backgroundColor: tint(brand, 0.06) }],
+                children: [
+                  /* @__PURE__ */ jsx24(View23, { style: [styles22.personMark, chosen && { backgroundColor: brand }], children: /* @__PURE__ */ jsx24(MartText, { variant: "label", color: chosen ? on.primary : MART.inkMuted, children: mark }) }),
+                  /* @__PURE__ */ jsxs21(View23, { style: styles22.personText, children: [
+                    /* @__PURE__ */ jsx24(MartText, { variant: "label", numberOfLines: 1, children: person.name || person.email }),
+                    person.name ? /* @__PURE__ */ jsx24(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, ellipsizeMode: "middle", children: person.email }) : null
+                  ] }),
+                  /* @__PURE__ */ jsx24(
+                    Ionicons15,
+                    {
+                      name: chosen ? "checkmark-circle" : "chevron-forward",
+                      size: chosen ? 20 : 16,
+                      color: chosen ? brand : MART.inkQuiet
+                    }
+                  )
+                ]
+              },
+              person.email
+            );
+          }),
+          known ? /* @__PURE__ */ jsx24(
+            Pressable9,
             {
-              onPress: () => void askOwner("whatsapp", ask),
+              onPress: notYou,
               accessibilityRole: "button",
-              accessibilityLabel: "Ask the owner on WhatsApp",
-              style: ({ pressed }) => [styles21.askBtn, pressed && styles21.pressed],
-              children: [
-                /* @__PURE__ */ jsx22(Ionicons13, { name: "logo-whatsapp", size: 16, color: MART.fallbackPrimary }),
-                /* @__PURE__ */ jsx22(MartText, { variant: "label", color: MART.fallbackPrimary, children: "WhatsApp the owner" })
-              ]
+              accessibilityLabel: "Not you? Remove from this phone",
+              hitSlop: 8,
+              style: styles22.notYou,
+              children: /* @__PURE__ */ jsx24(MartText, { variant: "meta", style: styles22.link, children: "Not you? Remove from this phone" })
             }
-          ),
-          /* @__PURE__ */ jsxs19(
-            Pressable10,
-            {
-              onPress: () => void askOwner("email", ask),
-              accessibilityRole: "button",
-              accessibilityLabel: "Ask the owner by email",
-              style: ({ pressed }) => [styles21.askBtn, pressed && styles21.pressed],
-              children: [
-                /* @__PURE__ */ jsx22(Ionicons13, { name: "mail-outline", size: 16, color: MART.fallbackPrimary }),
-                /* @__PURE__ */ jsx22(MartText, { variant: "label", color: MART.fallbackPrimary, children: "Email" })
-              ]
-            }
-          )
+          ) : null
         ] }) : null,
-        problem.action === "resend_verification" ? /* @__PURE__ */ jsx22(MartButton, { label: "Send the link again", kind: "quiet", onPress: resend, disabled: busy, style: styles21.problemAction }) : null,
-        problem.action === "pair" && onPair ? /* @__PURE__ */ jsx22(MartButton, { label: "Pair this phone", kind: "quiet", onPress: onPair, disabled: busy, style: styles21.problemAction }) : null,
-        resent ? /* @__PURE__ */ jsx22(MartText, { variant: "meta", color: MART.inkQuiet, style: styles21.resent, children: resent }) : null
-      ] }) : null,
-      /* @__PURE__ */ jsx22(Entrance, { delay: 210, children: /* @__PURE__ */ jsx22(MartButton, { label: busy ? "Signing in\u2026" : "Sign in", busy, onPress: submit, disabled: !ready || busy, style: styles21.submit }) }),
-      allowPassword ? /* @__PURE__ */ jsx22(
-        MartButton,
-        {
-          label: method === "pin" ? "Use password instead" : "Use PIN instead",
-          kind: "quiet",
-          onPress: switchMethod,
-          disabled: busy,
-          style: styles21.secondary
-        }
-      ) : null,
-      pairingEnabled && onPair && problem?.action !== "pair" ? /* @__PURE__ */ jsx22(Pressable10, { onPress: onPair, accessibilityRole: "button", accessibilityLabel: "Pair this phone with a code", hitSlop: 8, style: styles21.pairLink, children: /* @__PURE__ */ jsx22(MartText, { variant: "meta", style: styles21.link, children: "New phone? Pair it with a code" }) }) : null
-    ] }),
-    /* @__PURE__ */ jsxs19(Entrance, { delay: 270, style: styles21.footer, children: [
-      /* @__PURE__ */ jsx22(MartText, { variant: "meta", color: MART.inkQuiet, style: styles21.footerText, children: "Trouble signing in? Ask the shop owner to reset your PIN." }),
-      /* @__PURE__ */ jsxs19(View21, { style: styles21.footerMark, children: [
-        /* @__PURE__ */ jsx22(View21, { style: [styles21.footerDot, { backgroundColor: brand }] }),
-        /* @__PURE__ */ jsx22(MartText, { variant: "shelf", color: MART.inkQuiet, children: "POWERED BY KIOSK" })
-      ] })
-    ] })
-  ] }) });
+        /* @__PURE__ */ jsx24(Entrance, { delay: people.length > 0 ? 190 : 140, children: /* @__PURE__ */ jsx24(
+          Field,
+          {
+            on: "tile",
+            label: "Email",
+            icon: "mail-outline",
+            placeholder: "you@shop.co.ke",
+            value: email,
+            onChangeText: (text) => {
+              setEmail(text);
+              if (problem) setProblem(null);
+            },
+            autoCapitalize: "none",
+            autoCorrect: false,
+            autoComplete: "email",
+            keyboardType: "email-address",
+            textContentType: "username",
+            returnKeyType: "next",
+            onSubmitEditing: () => secretInput.current?.focus(),
+            editable: !busy,
+            accessibilityLabel: "Email"
+          }
+        ) }),
+        /* @__PURE__ */ jsx24(Entrance, { delay: people.length > 0 ? 240 : 190, children: method === "pin" ? /* @__PURE__ */ jsx24(
+          Field,
+          {
+            ref: secretInput,
+            on: "tile",
+            label: "PIN",
+            icon: "keypad-outline",
+            placeholder: "\u2022\u2022\u2022\u2022",
+            value: pin,
+            onChangeText: (text) => {
+              setPin(cleanPin(text));
+              if (problem) setProblem(null);
+            },
+            secureTextEntry: !showSecret,
+            keyboardType: "number-pad",
+            maxLength: 6,
+            autoComplete: "off",
+            importantForAutofill: "no",
+            returnKeyType: "go",
+            onSubmitEditing: submit,
+            editable: !busy,
+            accessibilityLabel: "PIN",
+            trailing: secretTrailing
+          }
+        ) : /* @__PURE__ */ jsx24(
+          Field,
+          {
+            ref: secretInput,
+            on: "tile",
+            label: "Password",
+            icon: "lock-closed-outline",
+            placeholder: "Your password",
+            value: password,
+            onChangeText: (text) => {
+              setPassword(text);
+              if (problem) setProblem(null);
+            },
+            secureTextEntry: !showSecret,
+            autoCapitalize: "none",
+            autoCorrect: false,
+            autoComplete: "off",
+            textContentType: "none",
+            importantForAutofill: "no",
+            returnKeyType: "go",
+            onSubmitEditing: submit,
+            editable: !busy,
+            accessibilityLabel: "Password",
+            trailing: secretTrailing
+          }
+        ) }),
+        problem ? /* @__PURE__ */ jsxs21(
+          Animated7.View,
+          {
+            accessibilityLiveRegion: "polite",
+            style: [styles22.problemBox, { transform: [{ translateX: shake }] }],
+            children: [
+              /* @__PURE__ */ jsxs21(View23, { style: styles22.problemHead, children: [
+                /* @__PURE__ */ jsx24(Ionicons15, { name: "alert-circle", size: 18, color: MART.danger }),
+                /* @__PURE__ */ jsx24(MartText, { variant: "body", color: MART.danger, style: styles22.boxText, children: problem.message })
+              ] }),
+              problem.kind === "not_approved_till" ? /* @__PURE__ */ jsxs21(View23, { style: styles22.askRow, children: [
+                /* @__PURE__ */ jsxs21(
+                  Pressable9,
+                  {
+                    onPress: () => void askOwner("whatsapp", ask),
+                    accessibilityRole: "button",
+                    accessibilityLabel: "Ask the owner on WhatsApp",
+                    style: ({ pressed }) => [styles22.askBtn, pressed && styles22.pressed],
+                    children: [
+                      /* @__PURE__ */ jsx24(Ionicons15, { name: "logo-whatsapp", size: 16, color: MART.fallbackPrimary }),
+                      /* @__PURE__ */ jsx24(MartText, { variant: "label", color: MART.fallbackPrimary, children: "WhatsApp the owner" })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsxs21(
+                  Pressable9,
+                  {
+                    onPress: () => void askOwner("email", ask),
+                    accessibilityRole: "button",
+                    accessibilityLabel: "Ask the owner by email",
+                    style: ({ pressed }) => [styles22.askBtn, pressed && styles22.pressed],
+                    children: [
+                      /* @__PURE__ */ jsx24(Ionicons15, { name: "mail-outline", size: 16, color: MART.fallbackPrimary }),
+                      /* @__PURE__ */ jsx24(MartText, { variant: "label", color: MART.fallbackPrimary, children: "Email" })
+                    ]
+                  }
+                )
+              ] }) : null,
+              problem.action === "resend_verification" ? /* @__PURE__ */ jsx24(MartButton, { label: "Send the link again", kind: "quiet", onPress: resend, disabled: busy }) : null,
+              problem.action === "pair" && onPair ? /* @__PURE__ */ jsx24(MartButton, { label: "Pair this phone", kind: "quiet", onPress: onPair, disabled: busy }) : null,
+              resent ? /* @__PURE__ */ jsx24(MartText, { variant: "meta", color: MART.inkQuiet, children: resent }) : null
+            ]
+          }
+        ) : null,
+        /* @__PURE__ */ jsxs21(Entrance, { delay: people.length > 0 ? 290 : 240, style: styles22.actions, children: [
+          /* @__PURE__ */ jsx24(MartButton, { label: busy ? "Signing in\u2026" : "Sign in", busy, onPress: submit, disabled: !ready || busy }),
+          allowPassword ? /* @__PURE__ */ jsxs21(
+            Pressable9,
+            {
+              onPress: switchMethod,
+              disabled: busy,
+              accessibilityRole: "button",
+              hitSlop: 6,
+              style: ({ pressed }) => [styles22.switchLink, pressed && styles22.pressed],
+              children: [
+                /* @__PURE__ */ jsx24(
+                  Ionicons15,
+                  {
+                    name: method === "pin" ? "lock-closed-outline" : "keypad-outline",
+                    size: 15,
+                    color: MART.inkMuted
+                  }
+                ),
+                /* @__PURE__ */ jsx24(MartText, { variant: "label", color: MART.inkMuted, children: method === "pin" ? "Use password instead" : "Use PIN instead" })
+              ]
+            }
+          ) : null
+        ] })
+      ]
+    }
+  );
 }
-var EDGE4 = SPACE.xxl;
-var styles21 = brandSheet11(() => StyleSheet23.create({
-  // No page padding: the header and card span full width, each setting its own EDGE inset so their
-  // content shares one left line.
-  container: {
-    paddingHorizontal: 0,
-    paddingBottom: SPACE.lg
-  },
-  form: { flexGrow: 1 },
-  pass: {
-    paddingHorizontal: EDGE4,
-    // Clears the status bar on both platforms: an iPhone's Dynamic Island needs far more room than Android's bar.
-    paddingTop: Platform6.select({ ios: 72, android: 40, default: 72 }),
-    paddingBottom: SPACE.xxxl,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    gap: SPACE.xs,
-    overflow: "hidden",
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6
-  },
-  glow: {
-    position: "absolute",
-    width: 320,
-    height: 320,
-    borderRadius: 999,
-    top: -160,
-    left: -80,
-    opacity: 0.5
-  },
-  orb: {
-    position: "absolute",
-    borderRadius: 999
-  },
-  orbOne: {
-    width: 180,
-    height: 180,
-    top: -70,
-    right: -50
-  },
-  orbTwo: {
-    width: 110,
-    height: 110,
-    top: 40,
-    right: 60
-  },
-  plaque: {
-    width: 52,
-    height: 52,
-    borderRadius: RADIUS.md,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: MART.ink,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3
-  },
-  plaqueMark: { letterSpacing: -0.5 },
-  passNames: { flex: 1, gap: 2 },
-  passEyebrow: { letterSpacing: 1.4, opacity: 0.85 },
+var styles22 = brandSheet12(() => StyleSheet25.create({
   people: { gap: SPACE.sm },
-  peopleLabel: { paddingHorizontal: 2 },
-  peopleRow: { gap: SPACE.sm, paddingRight: SPACE.lg },
+  sectionLabel: { letterSpacing: 0.8, marginLeft: SPACE.xs },
   person: {
     flexDirection: "row",
     alignItems: "center",
-    gap: SPACE.sm,
+    gap: SPACE.md,
+    minHeight: 56,
     paddingVertical: SPACE.sm,
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.lg,
@@ -6010,91 +6212,26 @@ var styles21 = brandSheet11(() => StyleSheet23.create({
     borderColor: MART.border,
     backgroundColor: MART.paperElevated
   },
-  personOn: { borderColor: MART.fallbackPrimary, backgroundColor: tint(MART.fallbackPrimary, 0.06) },
   personMark: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: MART.paperSunken
   },
-  personText: { maxWidth: 150 },
-  passRing: {
-    width: 56,
-    height: 56,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center"
+  personText: { flex: 1, minWidth: 0 },
+  notYou: { alignSelf: "flex-start", minHeight: 28, justifyContent: "center", marginLeft: SPACE.xs },
+  link: { color: MART.info, fontFamily: TYPE.label.fontFamily },
+  eye: { padding: SPACE.xs },
+  problemBox: {
+    gap: SPACE.sm,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: MART.dangerSurface
   },
-  passTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACE.md,
-    marginBottom: SPACE.lg
-  },
-  // The monogram + shop name as one group, so the chip can sit opposite them.
-  passBrand: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE.md
-  },
-  // A quiet outlined capsule on the green: present, but it never competes with "Welcome back".
-  storeChip: {
-    minHeight: 34,
-    justifyContent: "center",
-    paddingHorizontal: SPACE.md,
-    borderWidth: 1,
-    borderRadius: RADIUS.pill
-  },
-  storeChipText: { letterSpacing: 0.2 },
-  passMark: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden"
-  },
-  passMonogram: {
-    ...TYPE.label,
-    fontFamily: FONT.black,
-    fontWeight: WEIGHT.black
-  },
-  passStore: { flex: 1 },
-  passTitle: {},
-  passHint: {},
-  // A white card that rides up into the header's curve, so the screen reads as one piece.
-  lacquer: {
-    position: "absolute",
-    top: "-40%",
-    left: "-30%",
-    right: "-30%",
-    height: "85%",
-    backgroundColor: "rgba(255,255,255,0.07)",
-    transform: [{ rotate: "-9deg" }]
-  },
-  formBody: {
-    // card inset 16 + inner padding 12 = 28, aligning card content with the header's EDGE (28).
-    gap: SPACE.lg,
-    marginTop: -32,
-    marginHorizontal: SPACE.lg,
-    paddingHorizontal: SPACE.md,
-    paddingTop: SPACE.xl,
-    paddingBottom: SPACE.xl,
-    backgroundColor: MART.paperElevated,
-    borderRadius: RADIUS.xl,
-    overflow: "hidden",
-    shadowColor: MART.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3
-  },
-  noticeBox: { gap: SPACE.sm },
+  problemHead: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm },
+  boxText: { flex: 1 },
   askRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
   askBtn: {
     flexDirection: "row",
@@ -6105,67 +6242,735 @@ var styles21 = brandSheet11(() => StyleSheet23.create({
     borderRadius: RADIUS.pill,
     backgroundColor: tint(MART.fallbackPrimary, 0.08)
   },
-  notice: {
-    padding: SPACE.lg,
-    borderRadius: RADIUS.lg,
-    backgroundColor: MART.infoSurface
-  },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
-  chip: {
-    minHeight: 48,
-    maxWidth: "100%",
-    justifyContent: "center",
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.sm,
-    borderWidth: 1,
-    borderColor: MART.border,
-    borderRadius: RADIUS.lg,
-    backgroundColor: MART.paperElevated
-  },
-  chipSelected: { borderColor: MART.fallbackPrimary, borderWidth: 1.5 },
-  pressed: { opacity: 0.6 },
-  notYou: { alignSelf: "flex-start", minHeight: 32, justifyContent: "center", marginTop: -SPACE.xs },
-  link: { color: MART.info, fontFamily: TYPE.label.fontFamily },
-  problemBox: { gap: SPACE.sm },
-  problemAction: { marginTop: SPACE.xs },
-  resent: {},
-  submit: {
-    marginTop: SPACE.sm,
-    shadowColor: MART.fallbackPrimary,
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4
-  },
-  secondary: {},
-  pairLink: { alignSelf: "center", minHeight: 48, justifyContent: "center", marginTop: SPACE.sm },
-  footer: {
-    marginTop: "auto",
-    paddingTop: SPACE.xxl,
-    paddingHorizontal: SPACE.lg,
-    alignItems: "center",
-    gap: SPACE.lg
-  },
-  footerText: {
-    textAlign: "center",
-    maxWidth: 300
-  },
-  footerMark: {
+  actions: { gap: SPACE.xs, marginTop: SPACE.xs },
+  switchLink: {
     flexDirection: "row",
     alignItems: "center",
-    gap: SPACE.sm
+    justifyContent: "center",
+    alignSelf: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md
   },
-  footerDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999
+  pressed: { opacity: 0.6 },
+  pairLink: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }
+}));
+
+// src/screens/ShopSignUpScreen.tsx
+import { useEffect as useEffect16, useRef as useRef14, useState as useState17 } from "react";
+import { AccessibilityInfo as AccessibilityInfo6, Animated as Animated8, FlatList as FlatList2, Modal as Modal3, Pressable as Pressable10, StyleSheet as StyleSheet26, TextInput as TextInput8, View as View24 } from "react-native";
+import { Ionicons as Ionicons16 } from "@expo/vector-icons";
+import {
+  ApiError,
+  cleanShopHandle,
+  createShop,
+  fetchSelfServeCountries,
+  isShopHandleUsable,
+  loadActiveStore,
+  loginWithPassword as loginWithPassword3,
+  openStore as openStore2,
+  registerAccount,
+  resendVerificationEmail as resendVerificationEmail2,
+  shopHandleFromName,
+  tenantHostSuffix,
+  verifyEmailCode
+} from "@kiosk/core";
+import { brandSheet as brandSheet13 } from "@kiosk/ui";
+import { jsx as jsx25, jsxs as jsxs22 } from "react/jsx-runtime";
+var PASSWORD_MIN = 8;
+var CODE_LENGTH = 6;
+var CELEBRATE_MS = 3200;
+var WINS = ["Shop created", "You\u2019re the owner", "Ready to sell"];
+var STAGES = [
+  { icon: "storefront", label: "Shop" },
+  { icon: "person", label: "You" },
+  { icon: "mail", label: "Confirm" }
+];
+function problemWords(error, fallback) {
+  if (error instanceof ApiError) {
+    if (error.foreign) return "Cannot reach Kiosk. Check your connection and try again.";
+    return error.message || fallback;
+  }
+  if (error instanceof Error && error.name === "AbortError") return "That took too long. Check your connection and try again.";
+  if (error instanceof TypeError) return "Cannot reach Kiosk. Check your connection and try again.";
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+function ShopSignUpScreen({ baseURL, onCancel, onDone }) {
+  const [step, setStepRaw] = useState17("shop");
+  const [heading, setHeading] = useState17("right");
+  const setStep = (next) => {
+    const order = ["shop", "account", "code"];
+    setHeading(order.indexOf(next) >= order.indexOf(step) ? "right" : "left");
+    setStepRaw(next);
+  };
+  const [busy, setBusy] = useState17(false);
+  const [problem, setProblem] = useState17(null);
+  const [note, setNote] = useState17(null);
+  const [shopName, setShopName] = useState17("");
+  const [typedHandle, setTypedHandle] = useState17(null);
+  const [countries, setCountries] = useState17([]);
+  const [country, setCountry] = useState17("KE");
+  const [pickingCountry, setPickingCountry] = useState17(false);
+  const [countrySearch, setCountrySearch] = useState17("");
+  const [name, setName] = useState17("");
+  const [email, setEmail] = useState17("");
+  const [password, setPassword] = useState17("");
+  const [showPassword, setShowPassword] = useState17(false);
+  const [code, setCode] = useState17("");
+  const [opened, setOpened] = useState17(null);
+  const codeInput = useRef14(null);
+  const made = useRef14(null);
+  const registered = useRef14(null);
+  const sending = useRef14(false);
+  const mounted = useRef14(true);
+  const shake = useRef14(new Animated8.Value(0)).current;
+  const nameInput = useRef14(null);
+  const emailInput = useRef14(null);
+  const passwordInput = useRef14(null);
+  useEffect16(() => {
+    mounted.current = true;
+    void fetchSelfServeCountries(baseURL).then((list) => {
+      if (mounted.current && list.length > 0) setCountries(list);
+    });
+    return () => {
+      mounted.current = false;
+    };
+  }, [baseURL]);
+  useEffect16(() => {
+    if (!problem) return;
+    let cancelled = false;
+    void AccessibilityInfo6.isReduceMotionEnabled().then((reduce) => {
+      if (cancelled || reduce) return;
+      shake.setValue(0);
+      Animated8.sequence(
+        [8, -7, 5, -3, 0].map((toValue) => Animated8.timing(shake, { toValue, duration: 55, useNativeDriver: true }))
+      ).start();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [problem, shake]);
+  const handle = typedHandle !== null && typedHandle.trim() ? cleanShopHandle(typedHandle) : shopHandleFromName(shopName);
+  const suffix = tenantHostSuffix().trim().replace(/^\./, "") || "kiosk.ke";
+  const typedEmail = email.trim().toLowerCase();
+  const shopReady = shopName.trim().length >= 2 && isShopHandleUsable(handle);
+  const accountReady = name.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typedEmail) && password.length >= PASSWORD_MIN;
+  const codeReady = new RegExp(`^\\d{${CODE_LENGTH}}$`).test(code);
+  const chosen = countries.find((c) => c.countryCode === country);
+  const run = async (work, fallback) => {
+    if (busy || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await work();
+    } catch (error) {
+      if (mounted.current) setProblem(problemWords(error, fallback));
+    } finally {
+      sending.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const toAccount = () => {
+    if (!shopReady) return;
+    setProblem(null);
+    setStep("account");
+    setTimeout(() => nameInput.current?.focus(), 350);
+  };
+  const stillOnNewShop = async (tenant) => {
+    const open = await loadActiveStore();
+    if (open?.businessId !== tenant.businessId) {
+      throw new Error("Another shop was opened on this phone. Go back and start again.");
+    }
+  };
+  const finish = async (tenant) => {
+    if (mounted.current) setOpened(tenant);
+  };
+  const handedOver = useRef14(false);
+  const stepInside = (tenant) => {
+    if (handedOver.current || !mounted.current) return;
+    handedOver.current = true;
+    onDone(tenant);
+  };
+  useEffect16(() => {
+    if (!opened) return void 0;
+    const timer = setTimeout(() => stepInside(opened), CELEBRATE_MS);
+    return () => clearTimeout(timer);
+  }, [opened]);
+  const createAccount = () => run(async () => {
+    let current = made.current;
+    if (!current) {
+      const shop = await createShop(baseURL, { name: shopName, handle, countryCode: country });
+      const opened2 = await openStore2(shop.slug, baseURL, { audience: "staff" });
+      if (opened2.kind !== "opened" || opened2.store.businessId !== shop.tenantId) {
+        throw new Error(`${shop.name} was created, but this phone could not open it. Find it by its address, ${shop.slug}.${suffix}.`);
+      }
+      current = { shop, tenant: opened2.store };
+      made.current = current;
+    }
+    await stillOnNewShop(current.tenant);
+    const done = registered.current;
+    if (done) {
+      if (done.email !== typedEmail) {
+        throw new Error(`The owner account is ${done.email}. ${done.active ? "Sign in with it." : "Enter the code sent there."}`);
+      }
+      if (done.active) {
+        await loginWithPassword3(baseURL, typedEmail, password);
+        await finish(current.tenant);
+      } else if (mounted.current) {
+        setStep("code");
+      }
+      return;
+    }
+    const result = await registerAccount(baseURL, name.trim(), typedEmail, password, {
+      ownerClaimToken: current.shop.ownerClaimToken
+    });
+    const active = result.status.toLowerCase() === "active";
+    registered.current = { email: typedEmail, active };
+    if (active) {
+      await loginWithPassword3(baseURL, typedEmail, password);
+      await finish(current.tenant);
+      return;
+    }
+    if (!mounted.current) return;
+    setNote(`We sent a ${CODE_LENGTH}-digit code to ${typedEmail}. Check your inbox and spam.`);
+    setStep("code");
+    setTimeout(() => codeInput.current?.focus(), 400);
+  }, "Could not create your shop. Try again.");
+  const verify = () => run(async () => {
+    const current = made.current;
+    if (!current) throw new Error("Start again from the shop name.");
+    await stillOnNewShop(current.tenant);
+    try {
+      await verifyEmailCode(baseURL, typedEmail, code);
+    } catch (error) {
+      if (mounted.current) {
+        setCode("");
+        setTimeout(() => codeInput.current?.focus(), 250);
+      }
+      throw error;
+    }
+    await finish(current.tenant);
+  }, "That code did not work. Check it and try again.");
+  const lastSent = useRef14("");
+  useEffect16(() => {
+    if (code.length < CODE_LENGTH) lastSent.current = "";
+    if (step !== "code" || !codeReady || busy || opened || lastSent.current === code) return;
+    lastSent.current = code;
+    void verify();
+  }, [code, codeReady, step, busy, opened]);
+  const resend = () => run(async () => {
+    await resendVerificationEmail2(baseURL, typedEmail);
+    if (mounted.current) setNote(`A new code is on its way to ${typedEmail}.`);
+  }, "Couldn't send a new code. Try again in a minute.");
+  const back = () => {
+    if (busy || sending.current) return;
+    setProblem(null);
+    if (step === "code") {
+      setStep("account");
+      return;
+    }
+    if (step === "account") {
+      setStep("shop");
+      return;
+    }
+    onCancel();
+  };
+  const titles = {
+    shop: { title: "Let's open your shop", subtitle: "Give it a name. We\u2019ll handle the rest." },
+    account: { title: "Who\u2019s the boss?", subtitle: `That\u2019s you, the owner of ${shopName.trim() || "the shop"}.` },
+    code: { title: "Last step!", subtitle: `Pop in the ${CODE_LENGTH}-digit code we sent to ${typedEmail}.` }
+  };
+  const stepIndex = step === "shop" ? 0 : step === "account" ? 1 : 2;
+  const problemBox = problem ? /* @__PURE__ */ jsx25(Animated8.View, { style: { transform: [{ translateX: shake }] }, children: /* @__PURE__ */ jsx25(AuthMessage, { tone: "problem", children: problem }) }) : null;
+  return /* @__PURE__ */ jsxs22(
+    AuthFrame,
+    {
+      name: "Kiosk",
+      icon: "storefront-outline",
+      action: {
+        label: step === "shop" ? "Cancel" : "Back",
+        icon: "chevron-back",
+        onPress: back,
+        accessibilityLabel: step === "shop" ? "Cancel and go back to finding a shop" : "Back"
+      },
+      title: titles[step].title,
+      subtitle: titles[step].subtitle,
+      footerNote: step === "shop" ? "Already work at a shop? Go back and find it instead." : null,
+      overlay: opened ? /* @__PURE__ */ jsxs22(View24, { style: styles23.party, accessibilityViewIsModal: true, accessibilityLiveRegion: "assertive", children: [
+        /* @__PURE__ */ jsx25(Confetti, {}),
+        /* @__PURE__ */ jsx25(PopIn, { show: true, style: styles23.partyBadge, children: /* @__PURE__ */ jsx25(Ionicons16, { name: "checkmark", size: 56, color: MART.fallbackPrimary }) }),
+        /* @__PURE__ */ jsxs22(Entrance, { delay: 200, style: styles23.partyText, children: [
+          /* @__PURE__ */ jsx25(MartText, { variant: "hero", color: MART.paperElevated, style: styles23.partyTitle, accessibilityRole: "header", children: "You're open!" }),
+          /* @__PURE__ */ jsxs22(MartText, { variant: "body", color: "rgba(255,255,255,0.85)", style: styles23.partyBody, children: [
+            opened.displayName,
+            " is live at ",
+            handle,
+            ".",
+            suffix
+          ] })
+        ] }),
+        /* @__PURE__ */ jsx25(View24, { style: styles23.wins, children: WINS.map((win, i) => /* @__PURE__ */ jsxs22(PopIn, { show: true, delay: 500 + i * 280, style: styles23.win, children: [
+          /* @__PURE__ */ jsx25(View24, { style: styles23.winTick, children: /* @__PURE__ */ jsx25(Ionicons16, { name: "checkmark", size: 14, color: MART.fallbackPrimary }) }),
+          /* @__PURE__ */ jsx25(MartText, { variant: "label", color: MART.paperElevated, children: win })
+        ] }, win)) }),
+        /* @__PURE__ */ jsx25(Entrance, { delay: 1400, children: /* @__PURE__ */ jsxs22(
+          Pressable10,
+          {
+            onPress: () => stepInside(opened),
+            accessibilityRole: "button",
+            style: ({ pressed }) => [styles23.partyCta, pressed && styles23.pressed],
+            children: [
+              /* @__PURE__ */ jsx25(MartText, { variant: "label", color: MART.fallbackPrimary, style: styles23.partyCtaText, children: "Step inside" }),
+              /* @__PURE__ */ jsx25(Ionicons16, { name: "arrow-forward", size: 18, color: MART.fallbackPrimary })
+            ]
+          }
+        ) })
+      ] }) : null,
+      children: [
+        /* @__PURE__ */ jsx25(ProgressTrail, { stages: STAGES, at: opened ? STAGES.length : stepIndex }),
+        step === "shop" ? /* @__PURE__ */ jsxs22(SlideIn, { from: heading, style: styles23.stepBody, children: [
+          /* @__PURE__ */ jsx25(Bump, { cue: shopName.trim().length, style: styles23.sign, children: /* @__PURE__ */ jsxs22(View24, { style: styles23.signBody, children: [
+            /* @__PURE__ */ jsx25(View24, { style: styles23.signPlaque, children: /* @__PURE__ */ jsx25(MartText, { variant: "label", color: MART.paperElevated, style: styles23.signInitials, children: shopName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?" }) }),
+            /* @__PURE__ */ jsxs22(View24, { style: styles23.signText, children: [
+              /* @__PURE__ */ jsx25(MartText, { variant: "title", numberOfLines: 1, color: shopName.trim() ? MART.ink : MART.inkQuiet, children: shopName.trim() || "Your shop" }),
+              /* @__PURE__ */ jsx25(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, ellipsizeMode: "middle", children: handle ? `${handle}.${suffix}` : `yourshop.${suffix}` })
+            ] }),
+            /* @__PURE__ */ jsx25(PopIn, { show: shopReady, children: /* @__PURE__ */ jsx25(View24, { style: styles23.signOpen, children: /* @__PURE__ */ jsx25(MartText, { variant: "meta", color: MART.paperElevated, style: styles23.signOpenText, children: "READY" }) }) })
+          ] }) }),
+          /* @__PURE__ */ jsx25(
+            Field,
+            {
+              on: "tile",
+              label: "Business name",
+              icon: "storefront-outline",
+              placeholder: "Sunrise Bakery",
+              value: shopName,
+              onChangeText: (text) => {
+                setShopName(text);
+                setProblem(null);
+              },
+              autoCapitalize: "words",
+              autoComplete: "off",
+              textContentType: "none",
+              autoCorrect: false,
+              returnKeyType: "next",
+              maxLength: 120,
+              editable: !busy,
+              trailing: /* @__PURE__ */ jsx25(PopIn, { show: shopName.trim().length >= 2, children: /* @__PURE__ */ jsx25(Ionicons16, { name: "checkmark-circle", size: 22, color: MART.fallbackPrimary }) })
+            }
+          ),
+          /* @__PURE__ */ jsx25(
+            Field,
+            {
+              on: "tile",
+              label: "Web address",
+              icon: "globe-outline",
+              placeholder: "yourshop",
+              value: handle,
+              onChangeText: (text) => {
+                setTypedHandle(text);
+                setProblem(null);
+              },
+              autoCapitalize: "none",
+              autoCorrect: false,
+              maxLength: 63,
+              editable: !busy,
+              hint: handle ? null : "Letters and numbers. Customers type this.",
+              trailing: /* @__PURE__ */ jsxs22(MartText, { variant: "meta", color: MART.inkQuiet, numberOfLines: 1, children: [
+                ".",
+                suffix
+              ] })
+            }
+          ),
+          countries.length > 1 ? /* @__PURE__ */ jsxs22(View24, { style: styles23.countries, children: [
+            /* @__PURE__ */ jsx25(MartText, { variant: "label", style: styles23.countryLabel, children: "Country" }),
+            /* @__PURE__ */ jsxs22(
+              PressableScale,
+              {
+                scaleTo: 0.98,
+                onPress: () => {
+                  setCountrySearch("");
+                  setPickingCountry(true);
+                },
+                disabled: busy,
+                accessibilityRole: "button",
+                accessibilityLabel: `Country: ${chosen?.label ?? country}. Change`,
+                style: styles23.countryField,
+                children: [
+                  /* @__PURE__ */ jsx25(Ionicons16, { name: "flag-outline", size: 20, color: MART.inkMuted }),
+                  /* @__PURE__ */ jsx25(MartText, { variant: "body", style: styles23.countryValue, numberOfLines: 1, children: chosen ? `${chosen.label}${chosen.currency ? ` \xB7 ${chosen.currency}` : ""}` : country }),
+                  /* @__PURE__ */ jsx25(Ionicons16, { name: "chevron-down", size: 18, color: MART.inkQuiet })
+                ]
+              }
+            )
+          ] }) : null,
+          chosen?.paymentHint ? /* @__PURE__ */ jsx25(MartText, { variant: "meta", color: MART.inkQuiet, style: styles23.hint, children: chosen.paymentHint }) : null,
+          problemBox,
+          /* @__PURE__ */ jsx25(Bump, { cue: shopReady, children: /* @__PURE__ */ jsx25(MartButton, { label: "Next: that's you", onPress: toAccount, disabled: !shopReady }) })
+        ] }, "shop") : null,
+        step === "account" ? /* @__PURE__ */ jsxs22(SlideIn, { from: heading, style: styles23.stepBody, children: [
+          /* @__PURE__ */ jsx25(
+            Field,
+            {
+              ref: nameInput,
+              on: "tile",
+              label: "Your name",
+              icon: "person-outline",
+              placeholder: "Wanjiku Kamau",
+              value: name,
+              onChangeText: setName,
+              autoCapitalize: "words",
+              autoComplete: "name",
+              textContentType: "name",
+              returnKeyType: "next",
+              onSubmitEditing: () => emailInput.current?.focus(),
+              editable: !busy
+            }
+          ),
+          /* @__PURE__ */ jsx25(
+            Field,
+            {
+              ref: emailInput,
+              on: "tile",
+              label: "Email",
+              icon: "mail-outline",
+              placeholder: "you@shop.co.ke",
+              value: email,
+              onChangeText: (text) => {
+                setEmail(text);
+                setProblem(null);
+              },
+              autoCapitalize: "none",
+              autoCorrect: false,
+              autoComplete: "email",
+              keyboardType: "email-address",
+              textContentType: "username",
+              returnKeyType: "next",
+              onSubmitEditing: () => passwordInput.current?.focus(),
+              editable: !busy && registered.current === null,
+              trailing: /* @__PURE__ */ jsx25(PopIn, { show: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typedEmail), children: /* @__PURE__ */ jsx25(Ionicons16, { name: "checkmark-circle", size: 22, color: MART.fallbackPrimary }) })
+            }
+          ),
+          /* @__PURE__ */ jsx25(
+            Field,
+            {
+              ref: passwordInput,
+              on: "tile",
+              label: "Password",
+              icon: "lock-closed-outline",
+              placeholder: `At least ${PASSWORD_MIN} characters`,
+              value: password,
+              onChangeText: (text) => {
+                setPassword(text);
+                setProblem(null);
+              },
+              secureTextEntry: !showPassword,
+              autoCapitalize: "none",
+              autoCorrect: false,
+              autoComplete: "new-password",
+              textContentType: "newPassword",
+              returnKeyType: "go",
+              onSubmitEditing: () => void createAccount(),
+              editable: !busy,
+              trailing: /* @__PURE__ */ jsx25(
+                Pressable10,
+                {
+                  onPress: () => setShowPassword((shown) => !shown),
+                  accessibilityRole: "button",
+                  accessibilityLabel: showPassword ? "Hide password" : "Show password",
+                  hitSlop: 10,
+                  style: ({ pressed }) => [styles23.eye, pressed && styles23.pressed],
+                  children: /* @__PURE__ */ jsx25(Ionicons16, { name: showPassword ? "eye-off-outline" : "eye-outline", size: 20, color: MART.inkQuiet })
+                }
+              )
+            }
+          ),
+          problemBox,
+          /* @__PURE__ */ jsx25(Bump, { cue: accountReady, children: /* @__PURE__ */ jsx25(
+            MartButton,
+            {
+              label: busy ? "Building your shop\u2026" : "Open my shop",
+              busy,
+              onPress: () => void createAccount(),
+              disabled: !accountReady || busy
+            }
+          ) }),
+          /* @__PURE__ */ jsxs22(View24, { style: styles23.perk, children: [
+            /* @__PURE__ */ jsx25(Ionicons16, { name: "key", size: 14, color: MART.fallbackPrimary }),
+            /* @__PURE__ */ jsxs22(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, style: styles23.perkText, children: [
+              "You get the keys to ",
+              handle,
+              ".",
+              suffix
+            ] })
+          ] })
+        ] }, "account") : null,
+        step === "code" ? /* @__PURE__ */ jsxs22(SlideIn, { from: heading, style: styles23.stepBody, children: [
+          note ? /* @__PURE__ */ jsx25(AuthMessage, { tone: "info", children: note }) : null,
+          /* @__PURE__ */ jsx25(Animated8.View, { style: { transform: [{ translateX: shake }] }, children: /* @__PURE__ */ jsx25(
+            Pressable10,
+            {
+              onPress: () => codeInput.current?.focus(),
+              accessibilityRole: "none",
+              style: styles23.codeRow,
+              children: Array.from({ length: CODE_LENGTH }, (_, i) => {
+                const digit = code[i];
+                const current = i === code.length && !busy;
+                return /* @__PURE__ */ jsx25(View24, { style: [styles23.codeBox, digit ? styles23.codeBoxFilled : null, current && styles23.codeBoxNow], children: /* @__PURE__ */ jsx25(PopIn, { show: Boolean(digit), children: /* @__PURE__ */ jsx25(MartText, { variant: "display", color: MART.ink, children: digit ?? "" }) }) }, i);
+              })
+            }
+          ) }),
+          /* @__PURE__ */ jsx25(
+            TextInput8,
+            {
+              ref: codeInput,
+              value: code,
+              onChangeText: (text) => {
+                const next = text.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                setCode(next);
+                setProblem(null);
+              },
+              keyboardType: "number-pad",
+              textContentType: "oneTimeCode",
+              autoComplete: "one-time-code",
+              maxLength: CODE_LENGTH,
+              returnKeyType: "go",
+              onSubmitEditing: () => void verify(),
+              editable: !busy,
+              caretHidden: true,
+              accessibilityLabel: `${CODE_LENGTH}-digit code`,
+              style: styles23.codeHidden
+            }
+          ),
+          problemBox,
+          /* @__PURE__ */ jsx25(
+            MartButton,
+            {
+              label: busy ? "Unlocking\u2026" : "Unlock my shop",
+              busy,
+              onPress: () => void verify(),
+              disabled: !codeReady || busy
+            }
+          ),
+          /* @__PURE__ */ jsxs22(
+            Pressable10,
+            {
+              onPress: () => void resend(),
+              disabled: busy,
+              accessibilityRole: "button",
+              hitSlop: 6,
+              style: ({ pressed }) => [styles23.link, pressed && styles23.pressed],
+              children: [
+                /* @__PURE__ */ jsx25(Ionicons16, { name: "refresh", size: 15, color: MART.inkMuted }),
+                /* @__PURE__ */ jsx25(MartText, { variant: "label", color: MART.inkMuted, children: "Send a new code" })
+              ]
+            }
+          )
+        ] }, "code") : null,
+        /* @__PURE__ */ jsx25(
+          Modal3,
+          {
+            visible: pickingCountry,
+            animationType: "slide",
+            presentationStyle: "pageSheet",
+            onRequestClose: () => setPickingCountry(false),
+            children: /* @__PURE__ */ jsxs22(View24, { style: styles23.sheet, children: [
+              /* @__PURE__ */ jsxs22(View24, { style: styles23.sheetHead, children: [
+                /* @__PURE__ */ jsx25(MartText, { variant: "title", children: "Where is the shop?" }),
+                /* @__PURE__ */ jsx25(
+                  Pressable10,
+                  {
+                    onPress: () => setPickingCountry(false),
+                    accessibilityRole: "button",
+                    accessibilityLabel: "Close",
+                    hitSlop: 10,
+                    style: ({ pressed }) => [styles23.sheetClose, pressed && styles23.pressed],
+                    children: /* @__PURE__ */ jsx25(Ionicons16, { name: "close", size: 22, color: MART.ink })
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsx25(
+                Field,
+                {
+                  on: "water",
+                  icon: "search-outline",
+                  placeholder: "Search countries",
+                  value: countrySearch,
+                  onChangeText: setCountrySearch,
+                  autoCorrect: false,
+                  autoCapitalize: "none",
+                  accessibilityLabel: "Search countries"
+                }
+              ),
+              /* @__PURE__ */ jsx25(
+                FlatList2,
+                {
+                  data: (() => {
+                    const q = countrySearch.trim().toLowerCase();
+                    const list = q ? countries.filter((c) => c.label.toLowerCase().includes(q) || c.countryCode.toLowerCase() === q || c.currency.toLowerCase() === q) : countries;
+                    return [...list].sort((x, y) => x.countryCode === "KE" ? -1 : y.countryCode === "KE" ? 1 : 0);
+                  })(),
+                  keyExtractor: (c) => c.countryCode,
+                  keyboardShouldPersistTaps: "handled",
+                  contentContainerStyle: styles23.sheetList,
+                  renderItem: ({ item }) => {
+                    const on = item.countryCode === country;
+                    return /* @__PURE__ */ jsxs22(
+                      Pressable10,
+                      {
+                        onPress: () => {
+                          setCountry(item.countryCode);
+                          setPickingCountry(false);
+                        },
+                        accessibilityRole: "button",
+                        accessibilityState: { selected: on },
+                        style: ({ pressed }) => [styles23.countryRow, pressed && styles23.pressed],
+                        children: [
+                          /* @__PURE__ */ jsx25(MartText, { variant: "body", style: styles23.countryValue, numberOfLines: 1, children: item.label }),
+                          /* @__PURE__ */ jsx25(MartText, { variant: "meta", color: MART.inkQuiet, children: item.currency }),
+                          on ? /* @__PURE__ */ jsx25(Ionicons16, { name: "checkmark-circle", size: 20, color: MART.fallbackPrimary }) : null
+                        ]
+                      }
+                    );
+                  },
+                  ListEmptyComponent: /* @__PURE__ */ jsx25(MartText, { variant: "body", color: MART.inkMuted, style: styles23.sheetEmpty, children: "No country by that name." })
+                }
+              )
+            ] })
+          }
+        )
+      ]
+    }
+  );
+}
+var styles23 = brandSheet13(() => StyleSheet26.create({
+  sign: {
+    overflow: "hidden",
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: MART.border,
+    backgroundColor: MART.paperElevated,
+    shadowColor: MART.ink,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 }
+  },
+  signBody: { flexDirection: "row", alignItems: "center", gap: SPACE.md, padding: SPACE.md },
+  signPlaque: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: MART.fallbackPrimary
+  },
+  signInitials: { fontSize: 16 },
+  signText: { flex: 1, minWidth: 0 },
+  signOpen: { paddingHorizontal: SPACE.sm, paddingVertical: 3, borderRadius: RADIUS.pill, backgroundColor: MART.fallbackPrimary },
+  signOpenText: { letterSpacing: 0.8, fontWeight: "700" },
+  perk: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  perkText: { flexShrink: 1 },
+  codeRow: { flexDirection: "row", justifyContent: "space-between", gap: SPACE.sm },
+  codeBox: {
+    flex: 1,
+    aspectRatio: 0.82,
+    maxHeight: 64,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: MART.border,
+    backgroundColor: MART.paper
+  },
+  codeBoxFilled: { borderColor: MART.fallbackPrimary, backgroundColor: tint(MART.fallbackPrimary, 0.06) },
+  codeBoxNow: { borderColor: MART.ink },
+  codeHidden: { position: "absolute", width: 1, height: 1, opacity: 0 },
+  party: {
+    ...StyleSheet26.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: SPACE.xl,
+    padding: SPACE.xxl,
+    backgroundColor: MART.fallbackPrimary
+  },
+  partyBadge: {
+    width: 112,
+    height: 112,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: MART.paperElevated
+  },
+  partyText: { alignItems: "center", gap: SPACE.sm },
+  partyTitle: { textAlign: "center" },
+  partyBody: { textAlign: "center" },
+  wins: { gap: SPACE.sm, alignSelf: "center" },
+  win: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  winTick: {
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: MART.paperElevated
+  },
+  partyCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.sm,
+    minHeight: 50,
+    paddingHorizontal: SPACE.xxl,
+    borderRadius: RADIUS.pill,
+    backgroundColor: MART.paperElevated
+  },
+  partyCtaText: { fontSize: 16 },
+  stepBody: { gap: SPACE.lg },
+  countries: { gap: SPACE.sm },
+  countryLabel: { ...TYPE.label, marginLeft: SPACE.xs, color: MART.ink },
+  countryField: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.sm,
+    minHeight: 54,
+    paddingHorizontal: SPACE.lg,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1.5,
+    borderColor: MART.border,
+    backgroundColor: MART.paper
+  },
+  countryValue: { flex: 1, minWidth: 0 },
+  sheet: { flex: 1, backgroundColor: MART.paper, paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, gap: SPACE.md },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sheetClose: { padding: SPACE.xs },
+  sheetList: { paddingBottom: SPACE.xxxl },
+  sheetEmpty: { textAlign: "center", paddingVertical: SPACE.xl },
+  countryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.md,
+    minHeight: 52,
+    borderBottomWidth: StyleSheet26.hairlineWidth,
+    borderBottomColor: MART.border
+  },
+  hint: { marginLeft: SPACE.xs, marginTop: -SPACE.sm },
+  eye: { padding: SPACE.xs },
+  pressed: { opacity: 0.6 },
+  link: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: SPACE.md
   }
 }));
 
 // src/screens/OpeningScreen.tsx
-import { useEffect as useEffect15, useRef as useRef13, useState as useState16 } from "react";
-import { AccessibilityInfo as AccessibilityInfo3, Animated as Animated6, Easing as Easing6, Image as Image5, StyleSheet as StyleSheet24, View as View22 } from "react-native";
-import { jsx as jsx23, jsxs as jsxs20 } from "react/jsx-runtime";
+import { useEffect as useEffect17, useRef as useRef15, useState as useState18 } from "react";
+import { AccessibilityInfo as AccessibilityInfo7, Animated as Animated9, Easing as Easing7, Image as Image5, StyleSheet as StyleSheet27, View as View25 } from "react-native";
+import { jsx as jsx26, jsxs as jsxs23 } from "react/jsx-runtime";
 function initialsOf3(name) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] ?? "K") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
@@ -6173,23 +6978,23 @@ function initialsOf3(name) {
 function OpeningScreen({ shopName, logoUrl, headline, detail }) {
   const brand = MART.fallbackPrimary;
   const on = onFill(brand);
-  const arrive = useRef13(new Animated6.Value(0)).current;
-  const breathe = useRef13(new Animated6.Value(0)).current;
-  const [broken, setBroken] = useState16(false);
-  useEffect15(() => {
+  const arrive = useRef15(new Animated9.Value(0)).current;
+  const breathe = useRef15(new Animated9.Value(0)).current;
+  const [broken, setBroken] = useState18(false);
+  useEffect17(() => {
     let live = true;
     let loop = null;
-    void AccessibilityInfo3.isReduceMotionEnabled().catch(() => false).then((reduced) => {
+    void AccessibilityInfo7.isReduceMotionEnabled().catch(() => false).then((reduced) => {
       if (!live) return;
       if (reduced) {
         arrive.setValue(1);
         return;
       }
-      Animated6.timing(arrive, { toValue: 1, duration: 320, easing: Easing6.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
-      loop = Animated6.loop(
-        Animated6.sequence([
-          Animated6.timing(breathe, { toValue: 1, duration: 900, easing: Easing6.bezier(0.77, 0, 0.175, 1), useNativeDriver: true }),
-          Animated6.timing(breathe, { toValue: 0, duration: 900, easing: Easing6.bezier(0.77, 0, 0.175, 1), useNativeDriver: true })
+      Animated9.timing(arrive, { toValue: 1, duration: 320, easing: Easing7.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+      loop = Animated9.loop(
+        Animated9.sequence([
+          Animated9.timing(breathe, { toValue: 1, duration: 900, easing: Easing7.bezier(0.77, 0, 0.175, 1), useNativeDriver: true }),
+          Animated9.timing(breathe, { toValue: 0, duration: 900, easing: Easing7.bezier(0.77, 0, 0.175, 1), useNativeDriver: true })
         ])
       );
       loop.start();
@@ -6199,8 +7004,8 @@ function OpeningScreen({ shopName, logoUrl, headline, detail }) {
       loop?.stop();
     };
   }, [arrive, breathe]);
-  return /* @__PURE__ */ jsx23(View22, { style: [styles22.fill, { backgroundColor: brand }], accessible: true, accessibilityLiveRegion: "polite", accessibilityLabel: `${headline}. ${detail}.`, children: /* @__PURE__ */ jsxs20(
-    Animated6.View,
+  return /* @__PURE__ */ jsx26(View25, { style: [styles24.fill, { backgroundColor: brand }], accessible: true, accessibilityLiveRegion: "polite", accessibilityLabel: `${headline}. ${detail}.`, children: /* @__PURE__ */ jsxs23(
+    Animated9.View,
     {
       style: {
         alignItems: "center",
@@ -6209,16 +7014,16 @@ function OpeningScreen({ shopName, logoUrl, headline, detail }) {
         transform: [{ translateY: arrive.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }]
       },
       children: [
-        /* @__PURE__ */ jsx23(Animated6.View, { style: [styles22.mark, { transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }] }], children: logoUrl && !broken ? /* @__PURE__ */ jsx23(Image5, { source: { uri: logoUrl }, onError: () => setBroken(true), resizeMode: "contain", style: styles22.logo }) : /* @__PURE__ */ jsx23(MartText, { variant: "display", color: brand, children: initialsOf3(shopName) }) }),
-        /* @__PURE__ */ jsxs20(View22, { style: { alignItems: "center", gap: SPACE.xs }, children: [
-          /* @__PURE__ */ jsx23(MartText, { variant: "title", color: on.primary, numberOfLines: 2, style: styles22.words, children: headline }),
-          /* @__PURE__ */ jsx23(MartText, { variant: "meta", color: on.secondary, numberOfLines: 1, children: detail })
+        /* @__PURE__ */ jsx26(Animated9.View, { style: [styles24.mark, { transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }] }], children: logoUrl && !broken ? /* @__PURE__ */ jsx26(Image5, { source: { uri: logoUrl }, onError: () => setBroken(true), resizeMode: "contain", style: styles24.logo }) : /* @__PURE__ */ jsx26(MartText, { variant: "display", color: brand, children: initialsOf3(shopName) }) }),
+        /* @__PURE__ */ jsxs23(View25, { style: { alignItems: "center", gap: SPACE.xs }, children: [
+          /* @__PURE__ */ jsx26(MartText, { variant: "title", color: on.primary, numberOfLines: 2, style: styles24.words, children: headline }),
+          /* @__PURE__ */ jsx26(MartText, { variant: "meta", color: on.secondary, numberOfLines: 1, children: detail })
         ] })
       ]
     }
   ) });
 }
-var styles22 = StyleSheet24.create({
+var styles24 = StyleSheet27.create({
   fill: { flex: 1, alignItems: "center", justifyContent: "center", padding: SPACE.xl },
   mark: { width: 96, height: 96, borderRadius: RADIUS.xl, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   logo: { width: 76, height: 76 },
@@ -6245,14 +7050,14 @@ function welcomeBack(name) {
 }
 
 // src/screens/StaffShell.tsx
-import { jsx as jsx24, jsxs as jsxs21 } from "react/jsx-runtime";
+import { jsx as jsx27, jsxs as jsxs24 } from "react/jsx-runtime";
 var SESSION_ENDED = "You were signed out. Sign in again.";
 var SESSION_EXPIRED = "Your session has ended. Sign in again to pick up where you left off.";
 var RESTORE_UNREACHABLE = "Could not reach your shop just now. Sign in when the connection is back.";
 function openShop() {
   return useAuthStore.getState().tenant?.slug;
 }
-function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, rememberSession = false, children }) {
+function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = false, exportUnsent, onRemoved, renderScanner, rememberSession = false, allowShopSignUp = false, children }) {
   const [fontsLoaded, fontsError] = useFonts({
     SandeMore_400Regular: require_SandeMore_Regular(),
     SandeMore_500Medium: require_SandeMore_Medium(),
@@ -6278,26 +7083,26 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
   });
   const { tenant, setTenant, setBranch, setEmail, setAuthenticated, reset } = useAuthStore();
   const opening = rememberSession ? { name: "restoring" } : { name: "signin" };
-  const stageRef = useRef14(opening);
+  const stageRef = useRef16(opening);
   const { phase, setPhase, bootError, retry } = useStaffBoot(
     baseURL,
     setTenant,
     (url) => mayFollowShopLink(stageRef.current.name, parseTenantDeepLink(url), useAuthStore.getState().tenant)
   );
-  const [stage, setStage] = useState17(opening);
-  const [banner, setBanner] = useState17(null);
-  const [known, setKnown] = useState17([]);
-  const [platform, setPlatform] = useState17(null);
-  const [unsent, setUnsent] = useState17(0);
-  const [busy, setBusy] = useState17(false);
-  const attempt = useRef14(0);
-  const typedEmail = useRef14("");
+  const [stage, setStage] = useState19(opening);
+  const [banner, setBanner] = useState19(null);
+  const [known, setKnown] = useState19([]);
+  const [platform, setPlatform] = useState19(null);
+  const [unsent, setUnsent] = useState19(0);
+  const [busy, setBusy] = useState19(false);
+  const attempt = useRef16(0);
+  const typedEmail = useRef16("");
   const go = useCallback10((next) => {
     stageRef.current = next;
     setStage(next);
   }, []);
-  const wornFor = useRef14(null);
-  const [lookEpoch, setLookEpoch] = useState17(0);
+  const wornFor = useRef16(null);
+  const [lookEpoch, setLookEpoch] = useState19(0);
   if (stage.name !== "ready" || wornFor.current !== (tenant?.slug ?? null)) {
     wearShopBrand(phase === "tenant" ? null : staffBrandFor(tenant));
     wornFor.current = tenant?.slug ?? null;
@@ -6311,7 +7116,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
   const tenantSlug = tenant?.slug ?? null;
   const shopName = tenant?.displayName ?? getTenantDisplayName2() ?? void 0;
   const appTitle = `${shopName ?? "Kiosk"} ${APP_NAMES2[app]}`;
-  const api = useMemo8(
+  const api = useMemo9(
     () => createApiClient({
       baseURL,
       onAuthFailed: () => {
@@ -6324,16 +7129,16 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     }),
     [baseURL, go, setAuthenticated]
   );
-  const coldStart = useRef14(true);
-  const restoreTried = useRef14(false);
-  const [returningName, setReturningName] = useState17(null);
-  useEffect16(() => {
+  const coldStart = useRef16(true);
+  const restoreTried = useRef16(false);
+  const [returningName, setReturningName] = useState19(null);
+  useEffect18(() => {
     if (!tenantSlug || !coldStart.current) return;
     coldStart.current = false;
     if (rememberSession) return;
     void endSession(baseURL).catch(() => void 0);
   }, [tenantSlug, baseURL, rememberSession]);
-  useEffect16(() => {
+  useEffect18(() => {
     let alive = true;
     void fetchPlatformConfig(baseURL).then((config) => {
       if (alive) setPlatform(config);
@@ -6342,7 +7147,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
       alive = false;
     };
   }, [baseURL]);
-  useEffect16(() => {
+  useEffect18(() => {
     attempt.current += 1;
     go(rememberSession && tenantSlug && !restoreTried.current ? { name: "restoring" } : { name: "signin" });
     setBanner(null);
@@ -6350,7 +7155,15 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     setKnown([]);
     setUnsent(0);
   }, [tenantSlug, go, setAuthenticated, rememberSession]);
-  useEffect16(() => {
+  const signedUpTo = useRef16(null);
+  const [signingUp, setSigningUp] = useState19(false);
+  useEffect18(() => {
+    if (stage.name === "ready" && tenantSlug === signedUpTo.current) signedUpTo.current = null;
+    if (!tenantSlug || signedUpTo.current !== tenantSlug || stage.name !== "signin") return;
+    signedUpTo.current = null;
+    void enter();
+  }, [tenantSlug, stage.name]);
+  useEffect18(() => {
     if (!tenantId || stage.name !== "signin") return;
     let alive = true;
     void loadKnownStaff(tenantId).then((people) => {
@@ -6360,7 +7173,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
       alive = false;
     };
   }, [tenantId, stage.name]);
-  useEffect16(() => {
+  useEffect18(() => {
     if (!tenantId || stage.name !== "removed") return;
     let alive = true;
     void getUnsentSummary2(tenantId).then((summary) => {
@@ -6425,7 +7238,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     const next = await enterApp(questions(shop.businessId));
     if (wantsEntryAnswer({ attempt: mine, shop: shop.slug }, { attempt: attempt.current, shop: openShop() })) arrive(next);
   }, [arrive, go, questions]);
-  useEffect16(() => {
+  useEffect18(() => {
     if (!rememberSession || !tenant || restoreTried.current) return;
     restoreTried.current = true;
     let alive = true;
@@ -6455,7 +7268,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     if (result?.kind === "found" && now && now.slug === before.slug && result.store.slug === now.slug) setTenant(result.store);
   }, [baseURL, setTenant]);
   const entered = stage.name === "ready";
-  useEffect16(() => {
+  useEffect18(() => {
     if (entered) void refreshShop();
   }, [entered, refreshShop]);
   const choose = useCallback10(
@@ -6469,7 +7282,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     },
     [arrive, go, questions]
   );
-  const leaving = useRef14(false);
+  const leaving = useRef16(false);
   const signOut = useCallback10(async () => {
     if (leaving.current) return false;
     leaving.current = true;
@@ -6521,12 +7334,28 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
     },
     [tenantId]
   );
-  if (!fontsLoaded && !fontsError || phase === "loading") return /* @__PURE__ */ jsx24(View23, { style: styles23.blank });
-  if (phase === "error" && bootError) return /* @__PURE__ */ jsx24(WhiteLabelErrorScreen, { message: bootError, onRetry: retry });
+  if (!fontsLoaded && !fontsError || phase === "loading") return /* @__PURE__ */ jsx27(View26, { style: styles25.blank });
+  if (phase === "error" && bootError) return /* @__PURE__ */ jsx27(WhiteLabelErrorScreen, { message: bootError, onRetry: retry });
+  if (signingUp && (phase === "tenant" || !tenant)) {
+    return /* @__PURE__ */ jsx27(
+      ShopSignUpScreen,
+      {
+        baseURL,
+        onCancel: () => setSigningUp(false),
+        onDone: (opened) => {
+          signedUpTo.current = opened.slug;
+          setSigningUp(false);
+          setTenant(opened);
+          setPhase("branch");
+        }
+      }
+    );
+  }
   if (phase === "tenant" || !tenant) {
-    return /* @__PURE__ */ jsx24(
+    return /* @__PURE__ */ jsx27(
       TenantEntryScreen,
       {
+        onCreateShop: allowShopSignUp ? () => setSigningUp(true) : void 0,
         baseURL,
         appTitle,
         onTenantResolved: (resolved) => {
@@ -6539,7 +7368,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
   switch (stage.name) {
     case "checking":
     case "restoring":
-      return /* @__PURE__ */ jsx24(
+      return /* @__PURE__ */ jsx27(
         OpeningScreen,
         {
           shopName: shopName ?? "your shop",
@@ -6549,12 +7378,12 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
         }
       );
     case "signing_out":
-      return /* @__PURE__ */ jsxs21(View23, { style: styles23.center, accessibilityLiveRegion: "polite", children: [
-        /* @__PURE__ */ jsx24(ActivityIndicator4, { color: theme3.colors.primary }),
-        /* @__PURE__ */ jsx24(Text6, { variant: "muted", style: styles23.checking, children: "Signing out..." })
+      return /* @__PURE__ */ jsxs24(View26, { style: styles25.center, accessibilityLiveRegion: "polite", children: [
+        /* @__PURE__ */ jsx27(ActivityIndicator4, { color: theme3.colors.primary }),
+        /* @__PURE__ */ jsx27(Text6, { variant: "muted", style: styles25.checking, children: "Signing out..." })
       ] });
     case "signin":
-      return /* @__PURE__ */ jsx24(
+      return /* @__PURE__ */ jsx27(
         SignInScreen,
         {
           baseURL,
@@ -6572,7 +7401,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
         tenantSlug ?? "none"
       );
     case "pairing":
-      return /* @__PURE__ */ jsx24(
+      return /* @__PURE__ */ jsx27(
         PairScreen,
         {
           baseURL,
@@ -6587,7 +7416,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
       );
     case "pick_branch": {
       const { user, branches } = stage;
-      return /* @__PURE__ */ jsx24(
+      return /* @__PURE__ */ jsx27(
         BranchSelectScreen,
         {
           branches,
@@ -6600,7 +7429,7 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
       );
     }
     case "ready":
-      return /* @__PURE__ */ jsx24(React19.Fragment, { children: children({
+      return /* @__PURE__ */ jsx27(React21.Fragment, { children: children({
         api,
         tenant,
         user: stage.user,
@@ -6647,14 +7476,426 @@ function StaffShell({ app, alsoFits, baseURL, allowPassword = false, isTill = fa
             return;
         }
       };
-      return /* @__PURE__ */ jsx24(NoticeScreen, { notice: { ...notice, actions }, onAction: (id) => void act(id), busy });
+      return /* @__PURE__ */ jsx27(NoticeScreen, { notice: { ...notice, actions }, onAction: (id) => void act(id), busy });
     }
   }
 }
-var styles23 = StyleSheet25.create({
+var styles25 = StyleSheet28.create({
   blank: { flex: 1, backgroundColor: MART.paper },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme3.colors.background },
   checking: { marginTop: theme3.spacing.md }
+});
+
+// src/lib/work-tally.ts
+import { readTenantValue, writeTenantValue } from "@kiosk/core";
+var MAX_REMEMBERED = 300;
+var MIN_EVENTS_FOR_RECORDS = 3;
+var MIN_TIMED_MS = 4e3;
+var COUNT_MILESTONES = [10, 25, 50, 75, 100];
+var COUNT_MILESTONE_STEP_AFTER = 50;
+var MONEY_MILESTONES_CENTS = [
+  1e3,
+  2e3,
+  5e3,
+  1e4,
+  2e4,
+  5e4,
+  1e5,
+  2e5,
+  5e5,
+  1e6,
+  2e6,
+  5e6
+].map((kes2) => kes2 * 100);
+function nairobiDay(at = /* @__PURE__ */ new Date()) {
+  return new Date(at.getTime() + 3 * 36e5).toISOString().slice(0, 10);
+}
+function emptyTally(day) {
+  return { day, count: 0, amountCents: 0, biggestCents: 0, quickestMs: null, events: [] };
+}
+function countMilestoneHit(count) {
+  if (COUNT_MILESTONES.includes(count)) return true;
+  const last = COUNT_MILESTONES[COUNT_MILESTONES.length - 1];
+  return count > last && (count - last) % COUNT_MILESTONE_STEP_AFTER === 0;
+}
+function moneyMilestoneCrossed(before, after) {
+  let hit = null;
+  for (const m of MONEY_MILESTONES_CENTS) {
+    if (before < m && after >= m) hit = m;
+  }
+  return hit;
+}
+function momentFor(before, after, amountCents, durationMs) {
+  if (countMilestoneHit(after.count)) return { kind: "count", count: after.count };
+  const passed = moneyMilestoneCrossed(before.amountCents, after.amountCents);
+  if (passed != null) return { kind: "amount", cents: passed };
+  const enough = before.count >= MIN_EVENTS_FOR_RECORDS - 1;
+  if (enough && before.biggestCents > 0 && amountCents > before.biggestCents) return { kind: "biggest", cents: amountCents };
+  if (enough && durationMs != null && durationMs >= MIN_TIMED_MS && before.quickestMs != null && durationMs < before.quickestMs) {
+    return { kind: "quickest", ms: durationMs };
+  }
+  return null;
+}
+function tallyForToday(saved, now = /* @__PURE__ */ new Date()) {
+  const day = nairobiDay(now);
+  if (!saved || typeof saved !== "object") return emptyTally(day);
+  const t = saved;
+  if (t.day !== day) return emptyTally(day);
+  const n = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+  return {
+    day,
+    count: Math.trunc(n(t.count)),
+    amountCents: Math.round(n(t.amountCents)),
+    biggestCents: Math.round(n(t.biggestCents)),
+    quickestMs: typeof t.quickestMs === "number" && t.quickestMs > 0 ? t.quickestMs : null,
+    events: Array.isArray(t.events) ? t.events.filter((e) => Boolean(e) && typeof e.key === "string").slice(-MAX_REMEMBERED) : []
+  };
+}
+function addToTally(before, input) {
+  if (!input.key || before.events.some((e) => e.key === input.key)) return null;
+  const amountCents = Math.max(0, Math.round(Number(input.amountCents) || 0));
+  const durationMs = input.durationMs != null && Number.isFinite(input.durationMs) && input.durationMs > 0 ? Math.round(input.durationMs) : null;
+  const timed = durationMs != null && durationMs >= MIN_TIMED_MS ? durationMs : null;
+  const after = {
+    day: before.day,
+    count: before.count + 1,
+    amountCents: before.amountCents + amountCents,
+    biggestCents: Math.max(before.biggestCents, amountCents),
+    quickestMs: timed == null ? before.quickestMs : before.quickestMs == null ? timed : Math.min(before.quickestMs, timed),
+    events: [...before.events, { key: input.key, refId: input.refId ?? null, amountCents }].slice(-MAX_REMEMBERED)
+  };
+  return { after, moment: momentFor(before, after, amountCents, durationMs), durationMs, amountCents };
+}
+function removeFromTally(before, match) {
+  const hit = before.events.find((e) => match.key != null && e.key === match.key || match.refId != null && e.refId === match.refId);
+  if (!hit) return null;
+  const rest = before.events.filter((e) => e !== hit);
+  return {
+    ...before,
+    count: Math.max(0, before.count - 1),
+    amountCents: Math.max(0, before.amountCents - hit.amountCents),
+    // The biggest is recomputed from what is remembered; the quickest stays (it still happened that fast).
+    biggestCents: rest.reduce((m, e) => Math.max(m, e.amountCents), 0),
+    events: rest
+  };
+}
+var books = /* @__PURE__ */ new Map();
+var writing = /* @__PURE__ */ new Map();
+var listeners = /* @__PURE__ */ new Set();
+function slot(desk, branchId) {
+  return `${desk}:${branchId}`;
+}
+function bookFor(tenantId) {
+  let book = books.get(tenantId);
+  if (!book) {
+    book = readTenantValue("workTally", tenantId).then((raw) => {
+      if (!raw) return {};
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    }).catch(() => ({}));
+    books.set(tenantId, book);
+  }
+  return book;
+}
+function keep(tenantId, book) {
+  const before = writing.get(tenantId) ?? Promise.resolve();
+  const next = before.then(() => writeTenantValue("workTally", JSON.stringify(book), tenantId)).then(
+    () => void 0,
+    () => void 0
+  );
+  writing.set(tenantId, next);
+}
+function emit(event) {
+  for (const listener of Array.from(listeners)) {
+    try {
+      listener(event);
+    } catch {
+    }
+  }
+}
+function onWorkTally(listener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+async function readWorkTally(desk, tenantId, branchId, now = /* @__PURE__ */ new Date()) {
+  if (!tenantId || !branchId) return emptyTally(nairobiDay(now));
+  const book = await bookFor(tenantId);
+  return tallyForToday(book[slot(desk, branchId)], now);
+}
+async function recordWork(input) {
+  try {
+    const { desk, tenantId, branchId } = input;
+    if (!tenantId || !branchId || !input.key) return null;
+    const book = await bookFor(tenantId);
+    const before = tallyForToday(book[slot(desk, branchId)], input.now);
+    const added = addToTally(before, input);
+    if (!added) return null;
+    book[slot(desk, branchId)] = added.after;
+    keep(tenantId, book);
+    const event = {
+      desk,
+      tenantId,
+      branchId,
+      tally: added.after,
+      event: {
+        number: added.after.count,
+        amountCents: added.amountCents,
+        durationMs: added.durationMs,
+        label: input.label?.trim() || null,
+        moment: added.moment
+      }
+    };
+    emit(event);
+    return event;
+  } catch {
+    return null;
+  }
+}
+async function unrecordWork(input) {
+  try {
+    const { desk, tenantId, branchId } = input;
+    if (!tenantId || !branchId || !input.key && !input.refId) return null;
+    const book = await bookFor(tenantId);
+    const before = tallyForToday(book[slot(desk, branchId)], input.now);
+    const after = removeFromTally(before, input);
+    if (!after) return null;
+    book[slot(desk, branchId)] = after;
+    keep(tenantId, book);
+    emit({ desk, tenantId, branchId, tally: after });
+    return after;
+  } catch {
+    return null;
+  }
+}
+function formatDuration(ms) {
+  const total = Math.max(0, Math.round(ms / 1e3));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+function ordinal(n) {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+var startedAt = /* @__PURE__ */ new Map();
+function markBasketStarted(desk, basketId = "main", at = Date.now()) {
+  const k = `${desk}:${basketId}`;
+  if (!startedAt.has(k)) startedAt.set(k, at);
+}
+function clearBasketStarted(desk, basketId = "main") {
+  startedAt.delete(`${desk}:${basketId}`);
+}
+function takeBasketDuration(desk, basketId = "main", now = Date.now()) {
+  const k = `${desk}:${basketId}`;
+  const at = startedAt.get(k);
+  startedAt.delete(k);
+  return at == null ? null : Math.max(0, now - at);
+}
+
+// src/components/WorkTally.tsx
+import { useEffect as useEffect19, useRef as useRef17, useState as useState20 } from "react";
+import { AccessibilityInfo as AccessibilityInfo8, Animated as Animated10, StyleSheet as StyleSheet29, View as View27 } from "react-native";
+import { formatCents } from "@kiosk/core";
+import { Fragment as Fragment7, jsx as jsx28, jsxs as jsxs25 } from "react/jsx-runtime";
+var NOTE_MS = 2600;
+var MILESTONE_MS = 4200;
+function kes(cents, whole = false) {
+  const text = formatCents(cents);
+  return `KES ${whole ? text.replace(/\.00$/, "") : text}`;
+}
+function noteFor(desk, e, key) {
+  const m = e.moment;
+  const took = e.durationMs != null ? formatDuration(e.durationMs) : null;
+  const milestone = (title, detail) => ({ key, title, detail, milestone: true });
+  const plain = (title, detail) => ({ key, title, detail, milestone: false });
+  if (desk === "till") {
+    if (m?.kind === "count") return milestone(`${ordinal(m.count)} sale today`, took ? `Served in ${took}` : kes(e.amountCents));
+    if (m?.kind === "amount") return milestone(`Past ${kes(m.cents, true)} today`, `Sale ${e.number}`);
+    if (m?.kind === "biggest") return milestone("Biggest sale today", kes(m.cents));
+    if (m?.kind === "quickest") return milestone("Quickest serve today", formatDuration(m.ms));
+    return plain(`Sale ${e.number}`, took ? `Served in ${took}` : kes(e.amountCents));
+  }
+  const name = e.label ? `Invoice ${e.label}` : `Invoice ${e.number}`;
+  if (m?.kind === "count") return milestone(`${ordinal(m.count)} invoice today`, took ? `Built in ${took}` : kes(e.amountCents));
+  if (m?.kind === "amount") return milestone(`Past ${kes(m.cents, true)} invoiced today`, name);
+  if (m?.kind === "biggest") return milestone("Biggest invoice today", kes(m.cents));
+  if (m?.kind === "quickest") return milestone("Quickest invoice today", formatDuration(m.ms));
+  return plain(name, took ? `Built in ${took} \xB7 ${kes(e.amountCents)}` : kes(e.amountCents));
+}
+function useTally(desk, tenantId, branchId) {
+  const [tally, setTally] = useState20(null);
+  useEffect19(() => {
+    const tenant = tenantId?.trim() ?? "";
+    const branch = branchId?.trim() ?? "";
+    if (!tenant || !branch) {
+      setTally(null);
+      return void 0;
+    }
+    let live = true;
+    const refresh = () => {
+      void readWorkTally(desk, tenant, branch).then((t) => {
+        if (live) setTally(t);
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 6e4);
+    const stop = onWorkTally((ev) => {
+      if (ev.desk === desk && ev.tenantId === tenant && ev.branchId === branch && live) setTally(ev.tally);
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      stop();
+    };
+  }, [desk, tenantId, branchId]);
+  return tally;
+}
+function WorkTallyChip({
+  desk,
+  tenantId,
+  branchId,
+  style
+}) {
+  const tally = useTally(desk, tenantId, branchId);
+  const pop = useRef17(new Animated10.Value(1)).current;
+  const lastCount = useRef17(null);
+  useEffect19(() => {
+    if (!tally) return;
+    if (lastCount.current != null && tally.count > lastCount.current) {
+      pop.setValue(0.8);
+      Animated10.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }).start();
+    }
+    lastCount.current = tally.count;
+  }, [tally, pop]);
+  if (!tally) return null;
+  const noun = desk === "till" ? tally.count === 1 ? "sale today" : "sales today" : tally.count === 1 ? "invoice today" : "invoices today";
+  const empty = desk === "till" ? "No sales yet today" : "No invoices yet today";
+  const spoken = tally.count === 0 ? empty : `${tally.count} ${noun}, ${kes(tally.amountCents)}`;
+  return /* @__PURE__ */ jsx28(View27, { style: [styles26.chip, style], accessible: true, accessibilityLabel: spoken, children: tally.count === 0 ? /* @__PURE__ */ jsx28(MartText, { variant: "meta", color: MART.inkQuiet, children: empty }) : /* @__PURE__ */ jsxs25(Fragment7, { children: [
+    /* @__PURE__ */ jsx28(Animated10.View, { style: { transform: [{ scale: pop }] }, children: /* @__PURE__ */ jsx28(MartText, { variant: "label", color: MART.ink, children: tally.count }) }),
+    /* @__PURE__ */ jsxs25(MartText, { variant: "meta", color: MART.inkMuted, numberOfLines: 1, children: [
+      noun,
+      " \xB7 ",
+      kes(tally.amountCents)
+    ] })
+  ] }) });
+}
+function WorkTallyNotes({
+  desk,
+  tenantId,
+  branchId,
+  topInset = 0,
+  milestonesOnly = false,
+  onMilestone
+}) {
+  const [note, setNote] = useState20(null);
+  const keyRef = useRef17(0);
+  const show = useRef17(new Animated10.Value(0)).current;
+  const reduced = useRef17(false);
+  const milestoneRef = useRef17(onMilestone);
+  milestoneRef.current = onMilestone;
+  useEffect19(() => {
+    void AccessibilityInfo8.isReduceMotionEnabled().then((on) => {
+      reduced.current = on;
+    });
+    const sub = AccessibilityInfo8.addEventListener("reduceMotionChanged", (on) => {
+      reduced.current = on;
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect19(() => {
+    const tenant = tenantId?.trim() ?? "";
+    const branch = branchId?.trim() ?? "";
+    return onWorkTally((ev) => {
+      if (ev.desk !== desk || ev.tenantId !== tenant || ev.branchId !== branch || !ev.event) return;
+      keyRef.current += 1;
+      const next = noteFor(desk, ev.event, keyRef.current);
+      if (next.milestone) milestoneRef.current?.();
+      if (milestonesOnly && !next.milestone) return;
+      AccessibilityInfo8.announceForAccessibility([next.title, next.detail].filter(Boolean).join(", "));
+      setNote(next);
+    });
+  }, [desk, tenantId, branchId, milestonesOnly]);
+  useEffect19(() => {
+    if (!note) return void 0;
+    show.setValue(0);
+    const stay = note.milestone ? MILESTONE_MS : NOTE_MS;
+    const run = Animated10.sequence([
+      Animated10.timing(show, { toValue: 1, duration: MOTION.state, easing: MOTION.easeOut, useNativeDriver: true }),
+      Animated10.delay(stay - MOTION.state - MOTION.exit),
+      Animated10.timing(show, { toValue: 0, duration: MOTION.exit, easing: MOTION.easeIn, useNativeDriver: true })
+    ]);
+    run.start(({ finished }) => {
+      if (finished) setNote((current) => current?.key === note.key ? null : current);
+    });
+    return () => run.stop();
+  }, [note, show]);
+  if (!note) return null;
+  const fill = note.milestone ? MART.fallbackPrimary : MART.paperElevated;
+  const ink = note.milestone ? onFill(MART.fallbackPrimary) : null;
+  const translateY = reduced.current ? 0 : show.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] });
+  return /* @__PURE__ */ jsx28(View27, { pointerEvents: "none", style: [styles26.host, { top: topInset + SPACE.sm }], importantForAccessibility: "no-hide-descendants", children: /* @__PURE__ */ jsxs25(
+    Animated10.View,
+    {
+      style: [
+        styles26.note,
+        { backgroundColor: fill, borderColor: note.milestone ? fill : MART.border, opacity: show, transform: [{ translateY }] }
+      ],
+      children: [
+        /* @__PURE__ */ jsx28(MartText, { variant: note.milestone ? "heading" : "label", color: ink ? ink.primary : MART.ink, numberOfLines: 1, children: note.title }),
+        note.detail ? /* @__PURE__ */ jsx28(MartText, { variant: "meta", color: ink ? ink.secondary : MART.inkMuted, numberOfLines: 1, children: note.detail }) : null
+      ]
+    }
+  ) });
+}
+var styles26 = StyleSheet29.create({
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: SPACE.xs,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xxs,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet29.hairlineWidth,
+    borderColor: MART.borderStrong,
+    backgroundColor: tint(MART.paperElevated, 0.9)
+  },
+  host: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 50,
+    elevation: 50
+  },
+  note: {
+    minWidth: 180,
+    maxWidth: 320,
+    alignItems: "center",
+    gap: SPACE.xxs,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: StyleSheet29.hairlineWidth,
+    ...SHADOW.card
+  }
 });
 
 // src/index.ts
@@ -6712,30 +7953,47 @@ export {
   WEIGHT,
   WeightSheet,
   WhiteLabelErrorScreen,
+  WorkTallyChip,
+  WorkTallyNotes,
   ZONE,
+  addToTally,
+  clearBasketStarted,
   confirmLeavingUnsent,
   confirmSignOut,
   confirmSigningOutWithUnsent,
   describeUnsent,
+  emptyTally,
   fetchAllocation,
   fetchFreshItem,
   fetchHistory,
+  formatDuration,
   greet,
   greetName,
   greetingAt,
   leaveStore,
+  markBasketStarted,
   martFromTenant,
+  momentFor,
   moneyParts,
   moneyPartsFromText,
   moneyWords,
+  nairobiDay,
   onFill,
+  onWorkTally,
+  ordinal,
   postBatchDecrease,
   postStockIncrease,
   postWastage,
+  readWorkTally,
+  recordWork,
+  removeFromTally,
   setUiFace,
   setUiTypeface,
   staffBrandFor,
+  takeBasketDuration,
+  tallyForToday,
   tint,
+  unrecordWork,
   useAuthStore,
   useFlushLoop,
   useItemSearch,

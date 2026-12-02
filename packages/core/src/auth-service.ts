@@ -334,7 +334,7 @@ export async function registerAccount(
   name: string,
   email: string,
   password: string,
-  opts?: { staffInviteToken?: string }
+  opts?: { staffInviteToken?: string; ownerClaimToken?: string | null }
 ): Promise<RegisterResponse> {
   const tenant = await requireTenant('Select a store first before creating an account.');
 
@@ -342,6 +342,11 @@ export async function registerAccount(
   const token = opts?.staffInviteToken?.trim();
   if (token) {
     body.staffInviteToken = token;
+  }
+  // Required for the first account at a new shop (ADR 0069); the server ignores it after that.
+  const ownerClaim = opts?.ownerClaimToken?.trim();
+  if (ownerClaim) {
+    body.ownerClaimToken = ownerClaim;
   }
   const response = await authFetch(baseURL, tenant, '/api/v1/auth/register', {
     method: 'POST',
@@ -372,6 +377,30 @@ export async function resendVerificationEmail(
     return {};
   }
   return response.json() as Promise<{ verificationUrl?: string | null }>;
+}
+
+/**
+ * Confirms a new account with the 6-digit code from its verification email. The server answers a good code with a
+ * signed-in session, kept here exactly as a password sign-in is, so the new owner goes straight into the shop.
+ */
+export async function verifyEmailCode(baseURL: string, email: string, code: string): Promise<LoginResult> {
+  const tenant = await requireTenant('Select a store first.');
+
+  const response = await authFetch(baseURL, tenant, '/api/v1/auth/verify-email', {
+    method: 'POST',
+    body: { token: code, email },
+    includeAccessToken: false,
+    timeoutMs: SIGN_IN_TIMEOUT_MS,
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const { user, ...tokens } = await readSession(response);
+  if (!tokens.accessToken) {
+    throw new Error('Verification did not sign you in. Sign in with your email and password.');
+  }
+  await keepSignIn(baseURL, tenant, tokens);
+  return { user };
 }
 
 export async function logout(baseURL: string): Promise<void> {

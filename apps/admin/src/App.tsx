@@ -147,6 +147,8 @@ export function App() {
         // An owner's phone is theirs: it opens on the shop they left, not on a PIN pad. The till, the counter and the
         // back room keep signing in, because the next person to hold them is somebody else.
         rememberSession
+        // The owner's app is where a new shop can be opened from a phone.
+        allowShopSignUp
       >
         {(session) => <Signed session={session} />}
       </StaffShell>

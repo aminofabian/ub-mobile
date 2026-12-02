@@ -74,6 +74,7 @@ __export(index_exports, {
   SHOP_CODE_ALPHABET: () => SHOP_CODE_ALPHABET,
   SHOP_CODE_MAX_LENGTH: () => SHOP_CODE_MAX_LENGTH,
   SHOP_CODE_MIN_LENGTH: () => SHOP_CODE_MIN_LENGTH,
+  SHOP_HANDLE_MAX: () => SHOP_HANDLE_MAX,
   SPOIL_LIST_LIFETIME_MS: () => SPOIL_LIST_LIFETIME_MS,
   SPOIL_REASONS: () => SPOIL_REASONS,
   SPOIL_SETTLE_MS: () => SPOIL_SETTLE_MS,
@@ -117,6 +118,7 @@ __export(index_exports, {
   classifyWrite: () => classifyWrite,
   cleanDisplayText: () => cleanDisplayText,
   cleanSearchText: () => cleanSearchText,
+  cleanShopHandle: () => cleanShopHandle,
   clearActiveStore: () => clearActiveStore,
   clearKnownStaff: () => clearKnownStaff,
   clearSpoils: () => clearSpoils,
@@ -127,6 +129,7 @@ __export(index_exports, {
   createApiClient: () => createApiClient,
   createCustomer: () => createCustomer,
   createKeeper: () => createKeeper,
+  createShop: () => createShop,
   customersWithPhone: () => customersWithPhone,
   decodeSpoils: () => decodeSpoils,
   describeFailure: () => describeFailure,
@@ -140,6 +143,7 @@ __export(index_exports, {
   endSession: () => endSession,
   ensureStorageReady: () => ensureStorageReady,
   expiryWords: () => expiryWords,
+  fetchAllowNegativeStock: () => fetchAllowNegativeStock,
   fetchBranches: () => fetchBranches,
   fetchCategories: () => fetchCategories,
   fetchCreditTabsSettings: () => fetchCreditTabsSettings,
@@ -147,6 +151,7 @@ __export(index_exports, {
   fetchMe: () => fetchMe,
   fetchPlatformConfig: () => fetchPlatformConfig,
   fetchPublicMobileConfig: () => fetchPublicMobileConfig,
+  fetchSelfServeCountries: () => fetchSelfServeCountries,
   fetchShiftsDisabled: () => fetchShiftsDisabled,
   findCustomerByPhone: () => findCustomerByPhone,
   findNewSpoil: () => findNewSpoil,
@@ -183,6 +188,7 @@ __export(index_exports, {
   isBranchLockedRole: () => isBranchLockedRole,
   isMpesaCode: () => isMpesaCode,
   isProvisionalId: () => isProvisionalId,
+  isShopHandleUsable: () => isShopHandleUsable,
   isShopperDeepLinkIntent: () => isShopperDeepLinkIntent,
   isSpoilReason: () => isSpoilReason,
   isStaffDeepLinkIntent: () => isStaffDeepLinkIntent,
@@ -209,6 +215,7 @@ __export(index_exports, {
   mayMoveStock: () => mayMoveStock,
   mayOrderAtCounter: () => mayOrderAtCounter,
   maySellAtCounter: () => maySellAtCounter,
+  maySellOutOfStock: () => maySellOutOfStock,
   mpesaCodeLooksOdd: () => mpesaCodeLooksOdd,
   nextSpoil: () => nextSpoil,
   normalizeKenyanPhone: () => normalizeKenyanPhone,
@@ -252,6 +259,7 @@ __export(index_exports, {
   publicApiRequest: () => publicApiRequest,
   qtyProblemWords: () => qtyProblemWords,
   qtyToUnits: () => qtyToUnits,
+  readAllowNegativeStock: () => readAllowNegativeStock,
   readApiError: () => readApiError,
   readApiErrorMessage: () => readApiErrorMessage,
   readAuthTokens: () => readAuthTokens,
@@ -298,6 +306,7 @@ __export(index_exports, {
   searchTerms: () => searchTerms,
   serializeKnownStaff: () => serializeKnownStaff,
   sessionWasEnded: () => sessionWasEnded,
+  setAllowNegativeStock: () => setAllowNegativeStock,
   setCustomerPhoneVerified: () => setCustomerPhoneVerified,
   setItemWeighed: () => setItemWeighed,
   setLinePrice: () => setLinePrice,
@@ -308,6 +317,7 @@ __export(index_exports, {
   setUnits: () => setUnits,
   setWeight: () => setWeight,
   shiftsAreDisabled: () => shiftsAreDisabled,
+  shopHandleFromName: () => shopHandleFromName,
   sortInvoices: () => sortInvoices,
   spoilDone: () => spoilDone,
   spoilNotDone: () => spoilNotDone,
@@ -335,6 +345,7 @@ __export(index_exports, {
   unwrapOpened: () => unwrapOpened,
   updateStateFor: () => updateStateFor,
   useTenantDeepLink: () => useTenantDeepLink,
+  verifyEmailCode: () => verifyEmailCode,
   visibleDepartments: () => visibleDepartments,
   wastageBody: () => wastageBody,
   webHomeForRole: () => webHomeForRole,
@@ -802,13 +813,13 @@ function ensureStorageReady() {
 async function runSetup() {
   const store = await plain();
   const marker = await store.get(SCHEMA_KEY);
-  const record = marker?.startsWith(MIGRATING_PREFIX) ? { ownerSlug: marker.slice(MIGRATING_PREFIX.length) || null } : null;
-  if (!record && Number(marker) >= STORAGE_VERSION) {
+  const record2 = marker?.startsWith(MIGRATING_PREFIX) ? { ownerSlug: marker.slice(MIGRATING_PREFIX.length) || null } : null;
+  if (!record2 && Number(marker) >= STORAGE_VERSION) {
     return;
   }
   const legacy = await readLegacy(store);
-  if (record || legacy.anyPlain || isWhiteLabelApp() && legacy.anySecure) {
-    await migrateV1(store, legacy, record);
+  if (record2 || legacy.anyPlain || isWhiteLabelApp() && legacy.anySecure) {
+    await migrateV1(store, legacy, record2);
   } else {
     await clearLeftovers();
     await store.set(SCHEMA_KEY, String(STORAGE_VERSION));
@@ -910,9 +921,9 @@ async function assertQueued(store, tenantId, expected) {
     }
   }
 }
-async function migrateV1(store, legacy, record) {
-  const ownerSlug = record ? record.ownerSlug : decideOwner(legacy);
-  if (!record) {
+async function migrateV1(store, legacy, record2) {
+  const ownerSlug = record2 ? record2.ownerSlug : decideOwner(legacy);
+  if (!record2) {
     await store.set(SCHEMA_KEY, `${MIGRATING_PREFIX}${ownerSlug ?? ""}`);
   }
   const id3 = ownerSlug ? provisionalId(ownerSlug) : null;
@@ -2241,21 +2252,21 @@ function parseProblem(payload) {
   if (!payload || typeof payload !== "object") {
     return null;
   }
-  const record = payload;
-  let title = typeof record.title === "string" ? record.title.trim() : "";
-  const springMessage = typeof record.message === "string" ? record.message.trim() : "";
+  const record2 = payload;
+  let title = typeof record2.title === "string" ? record2.title.trim() : "";
+  const springMessage = typeof record2.message === "string" ? record2.message.trim() : "";
   if (!title && springMessage) {
     title = springMessage;
   }
-  if (!title && typeof record.error === "string") {
-    title = record.error.trim();
+  if (!title && typeof record2.error === "string") {
+    title = record2.error.trim();
   }
-  const type = typeof record.type === "string" ? record.type : "about:blank";
-  const status = typeof record.status === "number" && Number.isFinite(record.status) ? record.status : 500;
-  const detail = typeof record.detail === "string" ? record.detail : void 0;
-  const code = typeof record.code === "string" ? record.code : void 0;
-  const requirement = typeof record.requirement === "string" ? record.requirement : void 0;
-  const hint = typeof record.hint === "string" ? record.hint : void 0;
+  const type = typeof record2.type === "string" ? record2.type : "about:blank";
+  const status = typeof record2.status === "number" && Number.isFinite(record2.status) ? record2.status : 500;
+  const detail = typeof record2.detail === "string" ? record2.detail : void 0;
+  const code = typeof record2.code === "string" ? record2.code : void 0;
+  const requirement = typeof record2.requirement === "string" ? record2.requirement : void 0;
+  const hint = typeof record2.hint === "string" ? record2.hint : void 0;
   return {
     type,
     title,
@@ -2348,45 +2359,45 @@ function email(value) {
 }
 function parseMe(payload) {
   if (!payload || typeof payload !== "object") return null;
-  const record = payload;
-  const userId = id(record.id);
+  const record2 = payload;
+  const userId = id(record2.id);
   if (!userId) return null;
-  const roleless = record.role === null || record.role === void 0;
-  const role = record.role && typeof record.role === "object" ? record.role : null;
+  const roleless = record2.role === null || record2.role === void 0;
+  const role = record2.role && typeof record2.role === "object" ? record2.role : null;
   const roleKey = typeof role?.key === "string" ? role.key.trim().toLowerCase().slice(0, 80) : "";
   if (!roleless && !roleKey) return null;
-  const permissions = !roleless && Array.isArray(record.permissions) ? [
+  const permissions = !roleless && Array.isArray(record2.permissions) ? [
     ...new Set(
-      record.permissions.filter((value) => typeof value === "string").map((value) => value.trim().toLowerCase()).filter((value) => PERMISSION_RE.test(value))
+      record2.permissions.filter((value) => typeof value === "string").map((value) => value.trim().toLowerCase()).filter((value) => PERMISSION_RE.test(value))
     )
   ].slice(0, MAX_PERMISSIONS) : [];
-  const itemTypeIds = Array.isArray(record.itemTypeIds) ? [
+  const itemTypeIds = Array.isArray(record2.itemTypeIds) ? [
     ...new Set(
-      record.itemTypeIds.filter((value) => typeof value === "string").map((value) => value.trim()).filter((value) => value.length > 0 && value.length <= MAX_ID_LENGTH)
+      record2.itemTypeIds.filter((value) => typeof value === "string").map((value) => value.trim()).filter((value) => value.length > 0 && value.length <= MAX_ID_LENGTH)
     )
   ] : [];
   return {
     id: userId,
-    email: email(record.email),
-    name: cleanDisplayText(record.name, 60),
-    branchId: id(record.branchId),
+    email: email(record2.email),
+    name: cleanDisplayText(record2.name, 60),
+    branchId: id(record2.branchId),
     roleKey,
     roleName: roleless ? "" : cleanDisplayText(role?.name, 60) || roleKey,
     permissions,
     itemTypeIds,
-    hasPin: record.hasPin === true
+    hasPin: record2.hasPin === true
   };
 }
 function parseSignedInUser(payload) {
   if (!payload || typeof payload !== "object") return null;
-  const record = payload;
-  const userId = id(record.id);
+  const record2 = payload;
+  const userId = id(record2.id);
   if (!userId) return null;
   return {
     id: userId,
-    email: email(record.email),
-    name: cleanDisplayText(record.name, 60),
-    branchId: id(record.branchId)
+    email: email(record2.email),
+    name: cleanDisplayText(record2.name, 60),
+    branchId: id(record2.branchId)
   };
 }
 
@@ -2590,6 +2601,10 @@ async function registerAccount(baseURL, name, email2, password, opts) {
   if (token) {
     body.staffInviteToken = token;
   }
+  const ownerClaim = opts?.ownerClaimToken?.trim();
+  if (ownerClaim) {
+    body.ownerClaimToken = ownerClaim;
+  }
   const response = await authFetch(baseURL, tenant, "/api/v1/auth/register", {
     method: "POST",
     body,
@@ -2614,6 +2629,24 @@ async function resendVerificationEmail(baseURL, email2) {
     return {};
   }
   return response.json();
+}
+async function verifyEmailCode(baseURL, email2, code) {
+  const tenant = await requireTenant("Select a store first.");
+  const response = await authFetch(baseURL, tenant, "/api/v1/auth/verify-email", {
+    method: "POST",
+    body: { token: code, email: email2 },
+    includeAccessToken: false,
+    timeoutMs: SIGN_IN_TIMEOUT_MS
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const { user, ...tokens } = await readSession(response);
+  if (!tokens.accessToken) {
+    throw new Error("Verification did not sign you in. Sign in with your email and password.");
+  }
+  await keepSignIn(baseURL, tenant, tokens);
+  return { user };
 }
 async function logout(baseURL) {
   const tenant = await loadActiveStore();
@@ -3150,16 +3183,16 @@ function id2(value) {
 }
 function parsePairingPreview(body) {
   if (!body || typeof body !== "object") return null;
-  const record = body;
-  const shopRecord = record.shop && typeof record.shop === "object" ? record.shop : null;
-  const branchRecord = record.branch && typeof record.branch === "object" ? record.branch : null;
-  const roleRecord = record.role && typeof record.role === "object" ? record.role : null;
+  const record2 = body;
+  const shopRecord = record2.shop && typeof record2.shop === "object" ? record2.shop : null;
+  const branchRecord = record2.branch && typeof record2.branch === "object" ? record2.branch : null;
+  const roleRecord = record2.role && typeof record2.role === "object" ? record2.role : null;
   const shop = id2(shopRecord?.host) ?? id2(shopRecord?.slug);
   const shopId = id2(shopRecord?.id ?? shopRecord?.businessId);
   const branchId = id2(branchRecord?.id);
   if (!shop || !branchId) return null;
   const shopName = cleanDisplayText(shopRecord?.displayName ?? shopRecord?.name) || shop;
-  const tillName = cleanDisplayText(record.tillName, 60);
+  const tillName = cleanDisplayText(record2.tillName, 60);
   return {
     shop,
     ...shopId ? { shopId } : {},
@@ -4127,6 +4160,28 @@ async function setRequirePhoneVerification(api, required) {
   return readCreditTabsSettings(answer);
 }
 
+// src/stock-settings.ts
+var BUSINESS_ME = "/api/v1/businesses/me";
+function record(raw) {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+function readAllowNegativeStock(business) {
+  const value = record(record(record(business).inventory).stockLevels).allowNegativeStock;
+  return typeof value === "boolean" ? value : null;
+}
+function maySellOutOfStock(business) {
+  return readAllowNegativeStock(business) !== false;
+}
+async function fetchAllowNegativeStock(api) {
+  return maySellOutOfStock(await api.get(BUSINESS_ME));
+}
+async function setAllowNegativeStock(api, allowed) {
+  const answer = await api.patch(BUSINESS_ME, {
+    inventory: { stockLevels: { allowNegativeStock: allowed } }
+  });
+  return readAllowNegativeStock(answer) ?? allowed;
+}
+
 // src/stock-adjust.ts
 var NOTE_MAX = 200;
 function cleanNote(text3, fallback) {
@@ -4582,6 +4637,89 @@ function readFailureWords(error) {
   }
   return "Could not reach the server. Check the signal and try again.";
 }
+
+// src/shop-handle.ts
+var SHOP_HANDLE_MAX = 63;
+function shopHandleFromName(name) {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, SHOP_HANDLE_MAX);
+}
+function cleanShopHandle(typed) {
+  return typed.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/-{2,}/g, "-").replace(/^-+/, "").slice(0, SHOP_HANDLE_MAX);
+}
+function isShopHandleUsable(handle) {
+  return handle.replace(/-/g, "").length >= 2 && !handle.endsWith("-");
+}
+
+// src/shop-signup.ts
+var SIGNUP_TIMEOUT_MS = 2e4;
+function readCountries(body) {
+  if (!Array.isArray(body)) return [];
+  const out = [];
+  for (const row of body) {
+    if (!row || typeof row !== "object") continue;
+    const r = row;
+    if (typeof r.countryCode !== "string" || !/^[A-Za-z]{2}$/.test(r.countryCode)) continue;
+    out.push({
+      countryCode: r.countryCode.toUpperCase(),
+      label: typeof r.label === "string" && r.label.trim() ? r.label.trim() : r.countryCode.toUpperCase(),
+      currency: typeof r.currency === "string" ? r.currency : "",
+      paymentHint: typeof r.paymentHint === "string" && r.paymentHint.trim() ? r.paymentHint.trim() : null
+    });
+  }
+  return out;
+}
+async function send(url, init) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SIGNUP_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        [NATIVE_KIOSK_CLIENT_HEADER]: NATIVE_KIOSK_CLIENT_VALUE,
+        ...init.headers
+      }
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function fetchSelfServeCountries(baseURL) {
+  try {
+    const response = await send(`${baseURL}/api/v1/public/host/selfserve-countries`, { method: "GET" });
+    if (!response.ok) return [];
+    return readCountries(await response.json());
+  } catch {
+    return [];
+  }
+}
+async function createShop(baseURL, input) {
+  const host = tenantHostSuffix().trim().toLowerCase().replace(/^\./, "") || "kiosk.ke";
+  const response = await send(`${baseURL}/api/v1/public/host/onboard`, {
+    method: "POST",
+    body: JSON.stringify({
+      name: input.name.trim(),
+      host,
+      countryCode: input.countryCode?.trim().toUpperCase() ?? "",
+      slug: input.handle
+    })
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const body = await response.json();
+  if (typeof body.tenantId !== "string" || typeof body.slug !== "string") {
+    throw new Error("The shop was not created. Try again.");
+  }
+  return {
+    tenantId: body.tenantId,
+    slug: body.slug,
+    name: typeof body.tenantName === "string" && body.tenantName.trim() ? body.tenantName.trim() : input.name.trim(),
+    ownerClaimToken: typeof body.ownerClaimToken === "string" && body.ownerClaimToken.trim() ? body.ownerClaimToken.trim() : null
+  };
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   APP_ENTRY_PERMISSIONS,
@@ -4628,6 +4766,7 @@ function readFailureWords(error) {
   SHOP_CODE_ALPHABET,
   SHOP_CODE_MAX_LENGTH,
   SHOP_CODE_MIN_LENGTH,
+  SHOP_HANDLE_MAX,
   SPOIL_LIST_LIFETIME_MS,
   SPOIL_REASONS,
   SPOIL_SETTLE_MS,
@@ -4671,6 +4810,7 @@ function readFailureWords(error) {
   classifyWrite,
   cleanDisplayText,
   cleanSearchText,
+  cleanShopHandle,
   clearActiveStore,
   clearKnownStaff,
   clearSpoils,
@@ -4681,6 +4821,7 @@ function readFailureWords(error) {
   createApiClient,
   createCustomer,
   createKeeper,
+  createShop,
   customersWithPhone,
   decodeSpoils,
   describeFailure,
@@ -4694,6 +4835,7 @@ function readFailureWords(error) {
   endSession,
   ensureStorageReady,
   expiryWords,
+  fetchAllowNegativeStock,
   fetchBranches,
   fetchCategories,
   fetchCreditTabsSettings,
@@ -4701,6 +4843,7 @@ function readFailureWords(error) {
   fetchMe,
   fetchPlatformConfig,
   fetchPublicMobileConfig,
+  fetchSelfServeCountries,
   fetchShiftsDisabled,
   findCustomerByPhone,
   findNewSpoil,
@@ -4737,6 +4880,7 @@ function readFailureWords(error) {
   isBranchLockedRole,
   isMpesaCode,
   isProvisionalId,
+  isShopHandleUsable,
   isShopperDeepLinkIntent,
   isSpoilReason,
   isStaffDeepLinkIntent,
@@ -4763,6 +4907,7 @@ function readFailureWords(error) {
   mayMoveStock,
   mayOrderAtCounter,
   maySellAtCounter,
+  maySellOutOfStock,
   mpesaCodeLooksOdd,
   nextSpoil,
   normalizeKenyanPhone,
@@ -4806,6 +4951,7 @@ function readFailureWords(error) {
   publicApiRequest,
   qtyProblemWords,
   qtyToUnits,
+  readAllowNegativeStock,
   readApiError,
   readApiErrorMessage,
   readAuthTokens,
@@ -4852,6 +4998,7 @@ function readFailureWords(error) {
   searchTerms,
   serializeKnownStaff,
   sessionWasEnded,
+  setAllowNegativeStock,
   setCustomerPhoneVerified,
   setItemWeighed,
   setLinePrice,
@@ -4862,6 +5009,7 @@ function readFailureWords(error) {
   setUnits,
   setWeight,
   shiftsAreDisabled,
+  shopHandleFromName,
   sortInvoices,
   spoilDone,
   spoilNotDone,
@@ -4889,6 +5037,7 @@ function readFailureWords(error) {
   unwrapOpened,
   updateStateFor,
   useTenantDeepLink,
+  verifyEmailCode,
   visibleDepartments,
   wastageBody,
   webHomeForRole,
